@@ -1,0 +1,15 @@
+
+{
+    "compilerOptions": {
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "baseUrl": ".",
+        "outDir": "dist",
+        "sourceMap": true,
+        "noImplicitAny": true,
+        "esModuleInterop": true,
+        "allowSyntheticDefaultImports": true,
+        "types": ["node"]
+    },
+    "include": ["src/**/*", "src/db/**/*", "src/controllers/**/*", "src/middlewares/**/*"]
+}
