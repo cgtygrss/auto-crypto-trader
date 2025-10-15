@@ -47,6 +47,6 @@ accountSchema.index({ owner: 1 });
 accountSchema.index({ executable: 1 });
 accountSchema.index({ rent_epoch: 1 });
 
-const Account = mongoose.model<IAccount>('Account', accountSchema);
+const Account = mongoose.model<IAccount>('Account', accountSchema, "accounts");
 
 export default Account;

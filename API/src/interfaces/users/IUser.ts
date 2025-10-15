@@ -28,7 +28,10 @@ export interface IUser extends Document {
     
     // Methods
     comparePassword(candidatePassword: string): Promise<boolean>;
-    generateAuthToken(): string;
+    generateAuthToken(): string; // Legacy method
+    generateAccessToken(): string;
+    generateRefreshToken(): string;
+    generateTokens(): { accessToken: string; refreshToken: string };
 }
 
 /**

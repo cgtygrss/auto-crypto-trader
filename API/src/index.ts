@@ -51,7 +51,8 @@ app.get('/', (req, res) => {
             health: '/api/health',
             auth: '/api/auth',
             users: '/api/users',
-            accounts: '/api/accounts'
+            accounts: '/api/accounts',
+            solana: '/api/solana'
         }
     }, 'API is running');
 });
@@ -77,7 +78,7 @@ const connectDB = async (retries = 5): Promise<void> => {
             socketTimeoutMS: 45000,
         });
 
-        console.log(`✅ MongoDB connected successfully to ${MONGO_URL}`);
+        console.log(`✅ MongoDB connected successfully`);
         
         mongoose.connection.on('error', (err) => {
             console.error(`❌ MongoDB connection error: ${err}`);

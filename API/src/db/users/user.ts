@@ -1,7 +1,7 @@
 import mongoose, { Schema } from 'mongoose';
 import bcrypt from 'bcrypt';
 import { IUser, UserRole } from '../../interfaces/users/IUser';
-import { generateToken } from '../../middlewares/authentication';
+import { generateToken, generateAccessToken, generateRefreshToken } from '../../middlewares/authentication';
 
 const userSchema = new Schema<IUser>({
     email: {
@@ -95,13 +95,37 @@ userSchema.methods.comparePassword = async function(candidatePassword: string): 
     }
 };
 
-// Method to generate auth token
+// Method to generate auth token (legacy - for backward compatibility)
 userSchema.methods.generateAuthToken = function(): string {
     return generateToken({
         id: this._id.toString(),
         email: this.email,
         role: this.role
     });
+};
+
+// Method to generate access token
+userSchema.methods.generateAccessToken = function(): string {
+    return generateAccessToken({
+        id: this._id.toString(),
+        email: this.email,
+        role: this.role
+    });
+};
+
+// Method to generate refresh token
+userSchema.methods.generateRefreshToken = function(): string {
+    return generateRefreshToken({
+        id: this._id.toString(),
+        email: this.email
+    });
+};
+
+// Method to generate both tokens
+userSchema.methods.generateTokens = function(): { accessToken: string; refreshToken: string } {
+    const accessToken = this.generateAccessToken();
+    const refreshToken = this.generateRefreshToken();
+    return { accessToken, refreshToken };
 };
 
 // Static method to find by credentials
@@ -121,6 +145,6 @@ userSchema.statics.findByCredentials = async function(email: string, password: s
     return user;
 };
 
-const User = mongoose.model<IUser>('User', userSchema);
+const User = mongoose.model<IUser>('User', userSchema, "users");
 
 export default User;

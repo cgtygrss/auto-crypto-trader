@@ -16,26 +16,73 @@ declare global {
     }
 }
 
-// JWT secret key - should be in environment variables
+// JWT secret keys - should be in environment variables
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-this-in-production';
-const JWT_EXPIRY = process.env.JWT_EXPIRY || '1h';
+const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'your-refresh-secret-key-change-this-in-production';
+
+// Token expiry times
+const ACCESS_TOKEN_EXPIRY = process.env.ACCESS_TOKEN_EXPIRY || '15m'; // 15 minutes
+const REFRESH_TOKEN_EXPIRY = process.env.REFRESH_TOKEN_EXPIRY || '7d'; // 7 days
 
 /**
+ * Generate access token (short-lived)
+ */
+export const generateAccessToken = (payload: object): string => {
+    return jwt.sign(payload, JWT_SECRET, { expiresIn: ACCESS_TOKEN_EXPIRY } as jwt.SignOptions);
+};
+
+/**
+ * Generate refresh token (long-lived)
+ */
+export const generateRefreshToken = (payload: object): string => {
+    return jwt.sign(payload, JWT_REFRESH_SECRET, { expiresIn: REFRESH_TOKEN_EXPIRY } as jwt.SignOptions);
+};
+
+/**
+ * Generate both access and refresh tokens
+ */
+export const generateTokens = (payload: object): { accessToken: string; refreshToken: string } => {
+    const accessToken = generateAccessToken(payload);
+    const refreshToken = generateRefreshToken(payload);
+    return { accessToken, refreshToken };
+};
+
+/**
+ * Legacy method - kept for backward compatibility
  * Generate JWT token for user
  */
-export const generateToken = (payload: object, expiresIn: string | number = JWT_EXPIRY): string => {
+export const generateToken = (payload: object, expiresIn: string | number = ACCESS_TOKEN_EXPIRY): string => {
     return jwt.sign(payload, JWT_SECRET, { expiresIn } as jwt.SignOptions);
 };
 
 /**
- * Verify JWT token
+ * Verify access token
  */
-export const verifyToken = (token: string): any => {
+export const verifyAccessToken = (token: string): any => {
     try {
         return jwt.verify(token, JWT_SECRET);
     } catch (error) {
         return null;
     }
+};
+
+/**
+ * Verify refresh token
+ */
+export const verifyRefreshToken = (token: string): any => {
+    try {
+        return jwt.verify(token, JWT_REFRESH_SECRET);
+    } catch (error) {
+        return null;
+    }
+};
+
+/**
+ * Legacy method - kept for backward compatibility
+ * Verify JWT token
+ */
+export const verifyToken = (token: string): any => {
+    return verifyAccessToken(token);
 };
 
 /**
