@@ -24,10 +24,4 @@ router.post('/refresh', rateLimit(20, 15 * 60 * 1000), authController.refreshTok
 // Logout user
 router.post('/logout', authenticate, authController.logout);
 
-// Get current user profile
-router.get('/me', authenticate, authController.getCurrentUser);
-
-// Change password
-router.post('/change-password', authenticate, authController.changePassword);
-
 export default router;

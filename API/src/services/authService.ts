@@ -140,43 +140,6 @@ class AuthService {
     }
 
     /**
-     * Get current user profile
-     */
-    async getCurrentUser(userId: string) {
-        const user = await User.findById(userId).select('-password');
-
-        if (!user) {
-            throw new Error('User not found');
-        }
-
-        return user;
-    }
-
-    /**
-     * Change password
-     */
-    async changePassword(userId: string, currentPassword: string, newPassword: string) {
-        const user = await User.findById(userId).select('+password');
-
-        if (!user) {
-            throw new Error('User not found');
-        }
-
-        // Verify current password
-        const isPasswordValid = await user.comparePassword(currentPassword);
-
-        if (!isPasswordValid) {
-            throw new Error('Current password is incorrect');
-        }
-
-        // Update password (will be hashed by pre-save hook)
-        user.password = newPassword;
-        await user.save();
-
-        return { message: 'Password changed successfully' };
-    }
-
-    /**
      * Validate email format
      */
     validateEmail(email: string): boolean {
