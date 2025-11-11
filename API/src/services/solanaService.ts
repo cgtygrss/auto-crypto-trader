@@ -1,26 +1,47 @@
-import { 
-    Connection, 
-    PublicKey, 
-    clusterApiUrl,
-    LAMPORTS_PER_SOL,
-    ParsedAccountData,
-    AccountInfo
-} from '@solana/web3.js';
+import { createSolanaRpc, address } from '@solana/kit';
+import type { Address } from '@solana/addresses';
+
+const LAMPORTS_PER_SOL = 1_000_000_000;
+const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 
 /**
- * Solana Service for blockchain interactions
+ * Solana Service for blockchain interactions using @solana/kit
  */
 class SolanaService {
-    private connection: Connection;
+    private rpc: ReturnType<typeof createSolanaRpc>;
     private network: string;
+    private rpcUrl: string;
 
     constructor() {
-        // Get network from environment or default to devnet
         this.network = process.env.SOLANA_NETWORK || 'devnet';
-        
-        // Use custom RPC URL or cluster API URL
-        const rpcUrl = process.env.SOLANA_RPC_URL || clusterApiUrl(this.network as any);
-        this.connection = new Connection(rpcUrl, 'confirmed');
+        this.rpcUrl = process.env.SOLANA_RPC_URL || this.getClusterUrl(this.network);
+        this.rpc = createSolanaRpc(this.rpcUrl);
+    }
+
+    /**
+     * Get cluster URL based on network
+     */
+    private getClusterUrl(network: string): string {
+        const urls: Record<string, string> = {
+            'mainnet-beta': 'https://api.mainnet-beta.solana.com',
+            'testnet': 'https://api.testnet.solana.com',
+            'devnet': 'https://api.devnet.solana.com'
+        };
+        return urls[network] || urls['devnet'];
+    }
+
+    /**
+     * Convert address string to Address type
+     */
+    private parseAddress(addressString: string): Address {
+        return address(addressString);
+    }
+
+    /**
+     * Convert lamports to SOL
+     */
+    private lamportsToSol(lamports: bigint | number): number {
+        return Number(lamports) / LAMPORTS_PER_SOL;
     }
 
     /**
@@ -28,12 +49,12 @@ class SolanaService {
      */
     async getBalance(publicKeyString: string) {
         try {
-            const publicKey = new PublicKey(publicKeyString);
-            const lamports = await this.connection.getBalance(publicKey);
+            const publicKey = this.parseAddress(publicKeyString);
+            const { value: balance } = await this.rpc.getBalance(publicKey).send();
             
             return {
-                lamports,
-                sol: lamports / LAMPORTS_PER_SOL,
+                lamports: String(balance),
+                sol: this.lamportsToSol(balance),
                 publicKey: publicKeyString
             };
         } catch (error: any) {
@@ -46,20 +67,21 @@ class SolanaService {
      */
     async getAccountInfo(publicKeyString: string) {
         try {
-            const publicKey = new PublicKey(publicKeyString);
-            const accountInfo = await this.connection.getAccountInfo(publicKey);
+            const publicKey = this.parseAddress(publicKeyString);
+            const accountInfo = await this.rpc.getAccountInfo(publicKey, { encoding: 'base64' }).send();
             
-            if (!accountInfo) {
+            if (!accountInfo.value) {
                 return null;
             }
 
+            const account = accountInfo.value;
+            
             return {
-                lamports: accountInfo.lamports,
-                sol: accountInfo.lamports / LAMPORTS_PER_SOL,
-                owner: accountInfo.owner.toBase58(),
-                executable: accountInfo.executable,
-                rentEpoch: accountInfo.rentEpoch,
-                dataLength: accountInfo.data.length,
+                lamports: String(account.lamports),
+                sol: this.lamportsToSol(account.lamports),
+                owner: account.owner.toString(),
+                executable: account.executable,
+                dataLength: account.data?.[0]?.length || 0,
                 publicKey: publicKeyString
             };
         } catch (error: any) {
@@ -72,25 +94,28 @@ class SolanaService {
      */
     async getTokenAccounts(publicKeyString: string) {
         try {
-            const publicKey = new PublicKey(publicKeyString);
-            const tokenAccounts = await this.connection.getParsedTokenAccountsByOwner(
+            const publicKey = this.parseAddress(publicKeyString);
+            const tokenProgramId = this.parseAddress(TOKEN_PROGRAM_ID);
+            
+            const { value: tokenAccounts } = await this.rpc.getTokenAccountsByOwner(
                 publicKey,
-                { programId: new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA') }
-            );
+                { programId: tokenProgramId },
+                { encoding: 'jsonParsed' }
+            ).send();
 
-            return tokenAccounts.value.map(account => {
-                const parsedInfo = (account.account.data as ParsedAccountData).parsed.info;
+            return tokenAccounts.map((account: any) => {
+                const { parsed: { info } } = account.account.data;
                 return {
-                    pubkey: account.pubkey.toBase58(),
-                    mint: parsedInfo.mint,
-                    owner: parsedInfo.owner,
+                    pubkey: account.pubkey.toString(),
+                    mint: info.mint,
+                    owner: info.owner,
                     tokenAmount: {
-                        amount: parsedInfo.tokenAmount.amount,
-                        decimals: parsedInfo.tokenAmount.decimals,
-                        uiAmount: parsedInfo.tokenAmount.uiAmount,
-                        uiAmountString: parsedInfo.tokenAmount.uiAmountString
+                        amount: info.tokenAmount.amount,
+                        decimals: info.tokenAmount.decimals,
+                        uiAmount: info.tokenAmount.uiAmount,
+                        uiAmountString: info.tokenAmount.uiAmountString
                     },
-                    state: parsedInfo.state
+                    state: info.state
                 };
             });
         } catch (error: any) {
@@ -103,27 +128,24 @@ class SolanaService {
      */
     async getTransactionHistory(publicKeyString: string, limit: number = 10) {
         try {
-            const publicKey = new PublicKey(publicKeyString);
-            const signatures = await this.connection.getSignaturesForAddress(
-                publicKey, 
-                { limit }
-            );
+            const publicKey = this.parseAddress(publicKeyString);
+            const signatures = await this.rpc.getSignaturesForAddress(publicKey, { limit }).send();
 
             const transactions = await Promise.all(
-                signatures.map(async (sig) => {
-                    const tx = await this.connection.getParsedTransaction(
-                        sig.signature,
-                        { maxSupportedTransactionVersion: 0 }
-                    );
+                signatures.map(async (sig: any) => {
+                    const tx = await this.rpc.getTransaction(sig.signature, { 
+                        encoding: 'jsonParsed',
+                        maxSupportedTransactionVersion: 0 
+                    }).send();
                     
                     return {
                         signature: sig.signature,
-                        slot: sig.slot,
+                        slot: String(sig.slot),
                         blockTime: sig.blockTime,
                         confirmationStatus: sig.confirmationStatus,
                         err: sig.err,
                         memo: sig.memo,
-                        fee: tx?.meta?.fee,
+                        fee: tx?.meta?.fee ? String(tx.meta.fee) : undefined,
                         status: tx?.meta?.err ? 'failed' : 'success'
                     };
                 })
@@ -138,9 +160,10 @@ class SolanaService {
     /**
      * Get current slot (block height)
      */
-    async getCurrentSlot() {
+    async getCurrentSlot(): Promise<string> {
         try {
-            return await this.connection.getSlot();
+            const slot = await this.rpc.getSlot().send();
+            return String(slot);
         } catch (error: any) {
             throw new Error(`Failed to get current slot: ${error.message}`);
         }
@@ -149,9 +172,10 @@ class SolanaService {
     /**
      * Get block time for a specific slot
      */
-    async getBlockTime(slot: number) {
+    async getBlockTime(slot: number | string) {
         try {
-            return await this.connection.getBlockTime(slot);
+            const slotBigInt = BigInt(slot);
+            return await this.rpc.getBlockTime(slotBigInt).send();
         } catch (error: any) {
             throw new Error(`Failed to get block time: ${error.message}`);
         }
@@ -162,10 +186,10 @@ class SolanaService {
      */
     async getRecentBlockhash() {
         try {
-            const { blockhash, lastValidBlockHeight } = await this.connection.getLatestBlockhash();
+            const { value: blockhash } = await this.rpc.getLatestBlockhash().send();
             return {
-                blockhash,
-                lastValidBlockHeight
+                blockhash: blockhash.blockhash,
+                lastValidBlockHeight: String(blockhash.lastValidBlockHeight)
             };
         } catch (error: any) {
             throw new Error(`Failed to get recent blockhash: ${error.message}`);
@@ -177,7 +201,7 @@ class SolanaService {
      */
     async getVersion() {
         try {
-            return await this.connection.getVersion();
+            return await this.rpc.getVersion().send();
         } catch (error: any) {
             throw new Error(`Failed to get version: ${error.message}`);
         }
@@ -188,12 +212,12 @@ class SolanaService {
      */
     async getSupply() {
         try {
-            const supply = await this.connection.getSupply();
+            const { value: supply } = await this.rpc.getSupply().send();
             return {
-                total: supply.value.total / LAMPORTS_PER_SOL,
-                circulating: supply.value.circulating / LAMPORTS_PER_SOL,
-                nonCirculating: supply.value.nonCirculating / LAMPORTS_PER_SOL,
-                nonCirculatingAccounts: supply.value.nonCirculatingAccounts.map(acc => acc.toBase58())
+                total: this.lamportsToSol(supply.total),
+                circulating: this.lamportsToSol(supply.circulating),
+                nonCirculating: this.lamportsToSol(supply.nonCirculating),
+                nonCirculatingAccounts: supply.nonCirculatingAccounts.map(acc => acc.toString())
             };
         } catch (error: any) {
             throw new Error(`Failed to get supply: ${error.message}`);
@@ -205,13 +229,13 @@ class SolanaService {
      */
     async getPerformanceSamples(limit: number = 10) {
         try {
-            const samples = await this.connection.getRecentPerformanceSamples(limit);
-            return samples.map(sample => ({
-                slot: sample.slot,
-                numTransactions: sample.numTransactions,
-                numSlots: sample.numSlots,
+            const samples = await this.rpc.getRecentPerformanceSamples(limit).send();
+            return samples.map((sample: any) => ({
+                slot: String(sample.slot),
+                numTransactions: String(sample.numTransactions),
+                numSlots: String(sample.numSlots),
                 samplePeriodSecs: sample.samplePeriodSecs,
-                tps: sample.numTransactions / sample.samplePeriodSecs
+                tps: Number(sample.numTransactions) / sample.samplePeriodSecs
             }));
         } catch (error: any) {
             throw new Error(`Failed to get performance samples: ${error.message}`);
@@ -221,9 +245,9 @@ class SolanaService {
     /**
      * Check if an address is valid
      */
-    isValidAddress(address: string): boolean {
+    isValidAddress(addressString: string): boolean {
         try {
-            new PublicKey(address);
+            this.parseAddress(addressString);
             return true;
         } catch {
             return false;
@@ -236,7 +260,7 @@ class SolanaService {
     getConnectionInfo() {
         return {
             network: this.network,
-            rpcEndpoint: this.connection.rpcEndpoint
+            rpcEndpoint: this.rpcUrl
         };
     }
 }
