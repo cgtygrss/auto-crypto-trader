@@ -685,5 +685,5 @@ This architecture provides a **complete full-stack solution** for cryptocurrency
 ---
 
 **Last Updated**: November 12, 2024  
-**Author**: Cagatay Gurses ([@cagataygurses](https://github.com/cagataygurses))  
+**Author**: Cagatay Gurses ([@cgtygrss](https://github.com/cagataygurses))  
 **Repository**: [auto-crypto-trader](https://github.com/cagataygurses/auto-crypto-trader)

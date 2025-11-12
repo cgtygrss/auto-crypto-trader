@@ -638,7 +638,7 @@ This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) 
 ## 👨‍💻 Author
 
 **Cagatay Gurses**  
-- GitHub: [@cagataygurses](https://github.com/cagataygurses)
+- GitHub: [@cgtygrss](https://github.com/cagataygurses)
 - Email: cgtygrss@gmail.com
 
 ---
