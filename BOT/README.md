@@ -765,7 +765,7 @@ This project is licensed under the **MIT License**.
 ## 👨‍💻 Author
 
 **Cagatay Gurses**  
-- GitHub: [@cgtygrss](https://github.com/cagataygurses)
+- GitHub: [@cgtygrss](https://github.com/cgtygrss)
 - Email: cgtygrss@gmail.com
 
 ---
@@ -782,7 +782,7 @@ This project is licensed under the **MIT License**.
 
 **⭐ Star this repository if you find it helpful!**
 
-Made with ❤️ by [Cagatay Gurses](https://github.com/cagataygurses)
+Made with ❤️ by [Cagatay Gurses](https://github.com/cgtygrss)
 
 **🤖 Happy Trading! 🤖**
 

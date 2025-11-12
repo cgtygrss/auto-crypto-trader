@@ -203,7 +203,7 @@ Before you begin, ensure you have:
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/cagataygurses/auto-crypto-trader.git
+git clone https://github.com/cgtygrss/auto-crypto-trader.git
 cd auto-crypto-trader
 ```
 
@@ -638,7 +638,7 @@ This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) 
 ## 👨‍💻 Author
 
 **Cagatay Gurses**  
-- GitHub: [@cgtygrss](https://github.com/cagataygurses)
+- GitHub: [@cgtygrss](https://github.com/cgtygrss)
 - Email: cgtygrss@gmail.com
 
 ---
@@ -656,8 +656,8 @@ This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) 
 
 ## 📞 Support
 
-- **Issues**: [GitHub Issues](https://github.com/cagataygurses/auto-crypto-trader/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/cagataygurses/auto-crypto-trader/discussions)
+- **Issues**: [GitHub Issues](https://github.com/cgtygrss/auto-crypto-trader/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/cgtygrss/auto-crypto-trader/discussions)
 
 ---
 
@@ -665,7 +665,7 @@ This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) 
 
 **⭐ Star this repository if you find it helpful!**
 
-Made with ❤️ by [Cagatay Gurses](https://github.com/cagataygurses)
+Made with ❤️ by [Cagatay Gurses](https://github.com/cgtygrss)
 
 **🚀 Your automated crypto trading journey starts here! 🚀**
 
