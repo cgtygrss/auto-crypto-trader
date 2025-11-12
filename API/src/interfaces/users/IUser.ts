@@ -1,4 +1,4 @@
-import { Document } from 'mongoose';
+import { Document, Types } from 'mongoose';
 
 /**
  * User roles enum
@@ -13,24 +13,25 @@ export enum UserRole {
  * User Interface
  */
 export interface IUser extends Document {
+    _id: Types.ObjectId;
     email: string;
     password: string; // Hashed password
-    name?: string;
+    name: string;
     role: UserRole;
     isActive: boolean;
     isEmailVerified: boolean;
-    lastLogin?: Date;
+    emailVerificationToken?: string;
+    emailVerificationExpires?: Date;
+    passwordResetToken?: string;
+    passwordResetExpires?: Date;
     refreshToken?: string;
-    resetPasswordToken?: string;
-    resetPasswordExpires?: Date;
-    createdAt?: Date;
-    updatedAt?: Date;
+    tokenVersion: number; // Add this field
+    lastLogin?: Date;
+    createdAt: Date;
+    updatedAt: Date;
     
     // Methods
     comparePassword(candidatePassword: string): Promise<boolean>;
-    generateAuthToken(): string; // Legacy method
-    generateAccessToken(): string;
-    generateRefreshToken(): string;
     generateTokens(): { accessToken: string; refreshToken: string };
 }
 
