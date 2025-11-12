@@ -126,57 +126,73 @@ class UserController {
     });
 
     /**
-     * Update user password
-     * @route POST /api/users/change-password
+     * Update current user profile (name, email, password)
+     * @route PATCH /api/users/me
      * @access Private
      */
-    changePassword = asyncHandler(async (req: Request, res: Response) => {
+    updateUserProfile = asyncHandler(async (req: Request, res: Response) => {
         if (!req.user) {
             return res.sendUnauthorized('Not authenticated');
         }
 
-        const { currentPassword, newPassword } = req.body;
+        const { name, email, currentPassword, newPassword } = req.body;
 
-        if (!currentPassword || !newPassword) {
-            return res.sendBadRequest('Current password and new password are required');
+        // Validate at least one field is provided
+        if (!name && !email && !newPassword) {
+            return res.sendBadRequest('At least one field (name, email, or newPassword) must be provided');
         }
 
-        const validation = userService.validatePassword(newPassword);
-        if (!validation.valid) {
-            return res.sendBadRequest(validation.message || 'Invalid password');
+        // Validate name if provided
+        if (name !== undefined) {
+            if (typeof name !== 'string' || name.trim().length < 2) {
+                return res.sendBadRequest('Name must be at least 2 characters long');
+            }
+            if (name.trim().length > 50) {
+                return res.sendBadRequest('Name must not exceed 50 characters');
+            }
         }
 
-        await userService.updatePassword(req.user.id, currentPassword, newPassword);
-        res.sendSuccess(null, 'Password changed successfully');
-    });
-
-    /**
-     * Update user email
-     * @route POST /api/users/change-email
-     * @access Private
-     */
-    changeEmail = asyncHandler(async (req: Request, res: Response) => {
-        if (!req.user) {
-            return res.sendUnauthorized('Not authenticated');
+        // Validate email if provided
+        if (email !== undefined) {
+            if (!userService.validateEmail(email)) {
+                return res.sendBadRequest('Invalid email format');
+            }
         }
 
-        const { newEmail } = req.body;
+        // Validate password if provided
+        if (newPassword !== undefined) {
+            if (!currentPassword) {
+                return res.sendBadRequest('Current password is required to change password');
+            }
 
-        if (!newEmail) {
-            return res.sendBadRequest('New email is required');
+            const passwordValidation = userService.validatePassword(newPassword);
+            if (!passwordValidation.valid) {
+                return res.sendBadRequest(passwordValidation.message || 'Invalid password');
+            }
         }
 
-        if (!userService.validateEmail(newEmail)) {
-            return res.sendBadRequest('Invalid email format');
+        // Update user profile
+        const updatedUser = await userService.updateUserProfile(
+            req.user.id,
+            { name, email, currentPassword, newPassword }
+        );
+
+        // If password was changed, return different response
+        if (updatedUser.passwordChanged) {
+            return res.status(200).json({
+                success: true,
+                message: 'Password updated successfully. Please login again with your new password.',
+                data: {
+                    id: updatedUser.id,
+                    email: updatedUser.email,
+                    name: updatedUser.name,
+                    passwordChanged: true,
+                    requiresLogin: true
+                }
+            });
         }
 
-        const user = await userService.updateEmail(req.user.id, newEmail);
-
-        if (!user) {
-            return res.sendNotFound('User not found');
-        }
-
-        res.sendSuccess(user, 'Email updated successfully. Please verify your new email.');
+        res.sendSuccess(updatedUser, 'Profile updated successfully');
     });
 
     /**

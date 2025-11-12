@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+import jwt, { JwtPayload } from 'jsonwebtoken';
+import User from '../db/users/user';
 
 // Extend Express Request to include user property
 declare global {
@@ -18,130 +19,157 @@ declare global {
 
 // JWT secret keys - should be in environment variables
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-this-in-production';
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'your-refresh-secret-key-change-this-in-production';
+const REFRESH_TOKEN_SECRET = process.env.JWT_REFRESH_SECRET || 'your-refresh-secret-key-change-this-in-production';
 
 // Token expiry times
 const ACCESS_TOKEN_EXPIRY = process.env.ACCESS_TOKEN_EXPIRY || '15m'; // 15 minutes
 const REFRESH_TOKEN_EXPIRY = process.env.REFRESH_TOKEN_EXPIRY || '7d'; // 7 days
 
 /**
- * Generate access token (short-lived)
+ * Generate access token
  */
-export const generateAccessToken = (payload: object): string => {
-    return jwt.sign(payload, JWT_SECRET, { expiresIn: ACCESS_TOKEN_EXPIRY } as jwt.SignOptions);
+export const generateAccessToken = (payload: Record<string, any>): string => {
+    return jwt.sign(
+        payload,
+        JWT_SECRET,
+        { expiresIn: ACCESS_TOKEN_EXPIRY } as jwt.SignOptions
+    );
 };
 
 /**
- * Generate refresh token (long-lived)
+ * Generate refresh token
  */
-export const generateRefreshToken = (payload: object): string => {
-    return jwt.sign(payload, JWT_REFRESH_SECRET, { expiresIn: REFRESH_TOKEN_EXPIRY } as jwt.SignOptions);
+export const generateRefreshToken = (payload: Record<string, any>): string => {
+    return jwt.sign(
+        payload,
+        REFRESH_TOKEN_SECRET,
+        { expiresIn: REFRESH_TOKEN_EXPIRY } as jwt.SignOptions
+    );
 };
 
 /**
- * Generate both access and refresh tokens
+ * Generate both tokens
  */
-export const generateTokens = (payload: object): { accessToken: string; refreshToken: string } => {
-    const accessToken = generateAccessToken(payload);
-    const refreshToken = generateRefreshToken(payload);
-    return { accessToken, refreshToken };
-};
-
-/**
- * Legacy method - kept for backward compatibility
- * Generate JWT token for user
- */
-export const generateToken = (payload: object, expiresIn: string | number = ACCESS_TOKEN_EXPIRY): string => {
-    return jwt.sign(payload, JWT_SECRET, { expiresIn } as jwt.SignOptions);
+export const generateTokens = (payload: Record<string, any>): { accessToken: string; refreshToken: string } => {
+    return {
+        accessToken: generateAccessToken(payload),
+        refreshToken: generateRefreshToken(payload)
+    };
 };
 
 /**
  * Verify access token
  */
-export const verifyAccessToken = (token: string): any => {
+export const verifyAccessToken = (token: string): string | JwtPayload => {
     try {
         return jwt.verify(token, JWT_SECRET);
     } catch (error) {
-        return null;
+        throw new Error('Invalid or expired token');
     }
 };
 
 /**
  * Verify refresh token
  */
-export const verifyRefreshToken = (token: string): any => {
+export const verifyRefreshToken = (token: string): string | JwtPayload => {
     try {
-        return jwt.verify(token, JWT_REFRESH_SECRET);
+        return jwt.verify(token, REFRESH_TOKEN_SECRET);
     } catch (error) {
-        return null;
+        throw new Error('Invalid or expired refresh token');
     }
 };
 
 /**
- * Legacy method - kept for backward compatibility
- * Verify JWT token
+ * Extract token from Authorization header
  */
-export const verifyToken = (token: string): any => {
+const extractToken = (req: Request): string | null => {
+    const authHeader = req.headers.authorization;
+    
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        return null;
+    }
+    
+    return authHeader.substring(7);
+};
+
+/**
+ * Verify token (generic)
+ */
+export const verifyToken = (token: string): string | JwtPayload => {
     return verifyAccessToken(token);
 };
 
 /**
- * Extract token from request headers
+ * Generate token (generic - uses access token)
  */
-const extractToken = (req: Request): string | null => {
-    // Check Authorization header (Bearer token)
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-        return authHeader.substring(7);
-    }
-
-    // Check x-access-token header
-    const accessToken = req.headers['x-access-token'] as string;
-    if (accessToken) {
-        return accessToken;
-    }
-
-    // Check cookies
-    if (req.cookies && req.cookies.token) {
-        return req.cookies.token;
-    }
-
-    // Check query parameter
-    if (req.query && req.query.token) {
-        return req.query.token as string;
-    }
-
-    return null;
+export const generateToken = (payload: Record<string, any>): string => {
+    return generateAccessToken(payload);
 };
 
 /**
- * Main authentication middleware
- * Verifies JWT token and attaches user to request object
+ * Authentication middleware
  */
-export const authenticate = (req: Request, res: Response, next: NextFunction) => {
+export const authenticate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        // Extract token from request
-        const token = extractToken(req);
+        const authHeader = req.headers.authorization;
 
-        if (!token) {
-            return res.sendUnauthorized('Authentication token is required');
+        if (!authHeader || !authHeader.startsWith('Bearer ')) {
+            res.status(401).json({
+                success: false,
+                statusCode: 401,
+                message: 'No token provided'
+            });
+            return;
         }
 
-        // Verify token
-        const decoded = verifyToken(token);
+        const token = authHeader.substring(7);
+        const decoded = verifyAccessToken(token) as JwtPayload;
 
-        if (!decoded) {
-            return res.sendUnauthorized('Invalid or expired token');
+        // Fetch user and check token version
+        const user = await User.findById(decoded.userId);
+
+        if (!user) {
+            res.status(401).json({
+                success: false,
+                statusCode: 401,
+                message: 'User not found'
+            });
+            return;
         }
 
-        // Attach user and token to request object
-        req.user = decoded;
-        req.token = token;
+        // Check if token version matches
+        if (decoded.tokenVersion !== undefined && decoded.tokenVersion !== user.tokenVersion) {
+            res.status(401).json({
+                success: false,
+                statusCode: 401,
+                message: 'Token is no longer valid. Please login again.'
+            });
+            return;
+        }
+
+        // Check if user is active
+        if (!user.isActive) {
+            res.status(403).json({
+                success: false,
+                statusCode: 403,
+                message: 'Account is deactivated'
+            });
+            return;
+        }
+
+        req.user = {
+            id: user._id.toString(),
+            email: user.email,
+            role: user.role
+        };
 
         next();
-    } catch (error) {
-        console.error('Authentication error:', error);
-        return res.sendUnauthorized('Authentication failed');
+    } catch (error: any) {
+        res.status(401).json({
+            success: false,
+            statusCode: 401,
+            message: error.message || 'Invalid or expired token'
+        });
     }
 };
 
@@ -149,15 +177,22 @@ export const authenticate = (req: Request, res: Response, next: NextFunction) =>
  * Optional authentication middleware
  * Attaches user if token is valid, but doesn't require authentication
  */
-export const optionalAuthenticate = (req: Request, res: Response, next: NextFunction) => {
+export const optionalAuthenticate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const token = extractToken(req);
 
         if (token) {
-            const decoded = verifyToken(token);
-            if (decoded) {
-                req.user = decoded;
-                req.token = token;
+            const decoded = verifyToken(token) as JwtPayload;
+            if (decoded && typeof decoded !== 'string') {
+                const user = await User.findById(decoded.userId);
+                if (user && user.isActive) {
+                    req.user = {
+                        id: user._id.toString(),
+                        email: user.email,
+                        role: user.role
+                    };
+                    req.token = token;
+                }
             }
         }
 
@@ -173,17 +208,32 @@ export const optionalAuthenticate = (req: Request, res: Response, next: NextFunc
  * Checks if authenticated user has required role(s)
  */
 export const authorize = (...allowedRoles: string[]) => {
-    return (req: Request, res: Response, next: NextFunction) => {
+    return (req: Request, res: Response, next: NextFunction): void => {
         if (!req.user) {
-            return res.sendUnauthorized('Authentication required');
+            res.status(401).json({
+                success: false,
+                statusCode: 401,
+                message: 'Authentication required'
+            });
+            return;
         }
 
         if (!req.user.role) {
-            return res.sendForbidden('User role not found');
+            res.status(403).json({
+                success: false,
+                statusCode: 403,
+                message: 'User role not found'
+            });
+            return;
         }
 
         if (!allowedRoles.includes(req.user.role)) {
-            return res.sendForbidden(`Access denied. Required role: ${allowedRoles.join(' or ')}`);
+            res.status(403).json({
+                success: false,
+                statusCode: 403,
+                message: `Access denied. Required role: ${allowedRoles.join(' or ')}`
+            });
+            return;
         }
 
         next();
@@ -195,15 +245,25 @@ export const authorize = (...allowedRoles: string[]) => {
  * Useful for routes like /users/:id where users can only access their own data
  */
 export const isOwner = (userIdParam: string = 'id') => {
-    return (req: Request, res: Response, next: NextFunction) => {
+    return (req: Request, res: Response, next: NextFunction): void => {
         if (!req.user) {
-            return res.sendUnauthorized('Authentication required');
+            res.status(401).json({
+                success: false,
+                statusCode: 401,
+                message: 'Authentication required'
+            });
+            return;
         }
 
         const resourceUserId = req.params[userIdParam];
 
         if (req.user.id !== resourceUserId && req.user.role !== 'admin') {
-            return res.sendForbidden('You can only access your own resources');
+            res.status(403).json({
+                success: false,
+                statusCode: 403,
+                message: 'You can only access your own resources'
+            });
+            return;
         }
 
         next();
@@ -217,7 +277,7 @@ export const isOwner = (userIdParam: string = 'id') => {
 const requestCounts = new Map<string, { count: number; resetTime: number }>();
 
 export const rateLimit = (maxRequests: number = 100, windowMs: number = 15 * 60 * 1000) => {
-    return (req: Request, res: Response, next: NextFunction) => {
+    return (req: Request, res: Response, next: NextFunction): void => {
         const ip = req.ip || req.socket.remoteAddress || 'unknown';
         const now = Date.now();
 
@@ -229,16 +289,18 @@ export const rateLimit = (maxRequests: number = 100, windowMs: number = 15 * 60 
                 resetTime: now + windowMs
             };
             requestCounts.set(ip, requestData);
-            return next();
+            next();
+            return;
         }
 
         if (requestData.count >= maxRequests) {
-            return res.status(429).json({
+            res.status(429).json({
                 success: false,
                 statusCode: 429,
                 message: 'Too many requests, please try again later',
                 retryAfter: Math.ceil((requestData.resetTime - now) / 1000)
             });
+            return;
         }
 
         requestData.count++;
@@ -250,18 +312,28 @@ export const rateLimit = (maxRequests: number = 100, windowMs: number = 15 * 60 
  * API Key authentication middleware
  * For service-to-service communication
  */
-export const authenticateApiKey = (req: Request, res: Response, next: NextFunction) => {
+export const authenticateApiKey = (req: Request, res: Response, next: NextFunction): void => {
     const apiKey = req.headers['x-api-key'] as string;
 
     if (!apiKey) {
-        return res.sendUnauthorized('API key is required');
+        res.status(401).json({
+            success: false,
+            statusCode: 401,
+            message: 'API key is required'
+        });
+        return;
     }
 
     // TODO: Validate API key against database
     const validApiKeys = process.env.API_KEYS?.split(',') || [];
 
     if (!validApiKeys.includes(apiKey)) {
-        return res.sendUnauthorized('Invalid API key');
+        res.status(401).json({
+            success: false,
+            statusCode: 401,
+            message: 'Invalid API key'
+        });
+        return;
     }
 
     next();
@@ -275,5 +347,10 @@ export default {
     rateLimit,
     authenticateApiKey,
     generateToken,
-    verifyToken
+    verifyToken,
+    generateTokens,
+    generateAccessToken,
+    generateRefreshToken,
+    verifyAccessToken,
+    verifyRefreshToken
 };

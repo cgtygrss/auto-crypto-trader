@@ -26,18 +26,11 @@ router.get('/search', authenticate, authorize('admin'), userController.searchUse
 router.get('/me', authenticate, userController.getCurrentUser);
 
 /**
- * @route   POST /api/users/change-password
- * @desc    Change user password
+ * @route   PATCH /api/users/me
+ * @desc    Update current user profile (name, email, password)
  * @access  Private
  */
-router.post('/change-password', authenticate, userController.changePassword);
-
-/**
- * @route   POST /api/users/change-email
- * @desc    Change user email
- * @access  Private
- */
-router.post('/change-email', authenticate, userController.changeEmail);
+router.patch('/me', authenticate, userController.updateUserProfile);
 
 /**
  * @route   GET /api/users

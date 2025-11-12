@@ -1,17 +1,23 @@
-import { Router } from 'express';
-import userRoutes from './userRoutes';
+import express from 'express';
+import { validationHandler } from '../middlewares/validationHandler';
 import authRoutes from './authRoutes';
+import userRoutes from './userRoutes';
 import solanaRoutes from './solanaRoutes';
 
-const router = Router();
+const app = express();
+
+app.use(express.json());
+
+// Global validation (runs for all routes)
+app.use(validationHandler);
 
 // Mount route modules
-router.use('/auth', authRoutes);
-router.use('/users', userRoutes);
-router.use('/solana', solanaRoutes);
+app.use('/auth', authRoutes);
+app.use('/users', userRoutes);
+app.use('/solana', solanaRoutes);
 
 // Health check route
-router.get('/health', (req, res) => {
+app.get('/health', (req, res) => {
     res.sendSuccess({ 
         status: 'healthy',
         timestamp: new Date().toISOString(),
@@ -19,4 +25,4 @@ router.get('/health', (req, res) => {
     }, 'API is healthy');
 });
 
-export default router;
+export default app;

@@ -421,6 +421,107 @@ class UserService {
         }
         return { valid: true };
     }
+
+    /**
+     * Update user name
+     */
+    async updateName(userId: string, newName: string) {
+        const user = await User.findById(userId);
+
+        if (!user) {
+            throw new Error('User not found');
+        }
+
+        user.name = newName;
+        await user.save();
+
+        return {
+            id: user._id,
+            email: user.email,
+            name: user.name,
+            role: user.role,
+            isActive: user.isActive,
+            isEmailVerified: user.isEmailVerified
+        };
+    }
+
+    /**
+     * Update current user profile (name, email, password)
+     */
+    async updateUserProfile(
+        userId: string,
+        updates: {
+            name?: string;
+            email?: string;
+            currentPassword?: string;
+            newPassword?: string;
+        }
+    ) {
+        // If password is being updated, we need to select +password
+        const selectPassword = updates.newPassword ? '+password' : '';
+        const user = await User.findById(userId).select(selectPassword);
+
+        if (!user) {
+            throw new Error('User not found');
+        }
+
+        let emailChanged = false;
+        let passwordChanged = false;
+
+        // Update name if provided
+        if (updates.name !== undefined) {
+            user.name = updates.name.trim();
+        }
+
+        // Update email if provided
+        if (updates.email !== undefined) {
+            // Check if email is already taken by another user
+            const existingUser = await User.findOne({ 
+                email: updates.email,
+                _id: { $ne: userId }
+            });
+
+            if (existingUser) {
+                throw new Error('Email already in use');
+            }
+
+            user.email = updates.email;
+            user.isEmailVerified = false; // Require re-verification
+            emailChanged = true;
+        }
+
+        // Update password if provided
+        if (updates.newPassword && updates.currentPassword) {
+            // Verify current password
+            const isPasswordValid = await user.comparePassword(updates.currentPassword);
+            if (!isPasswordValid) {
+                throw new Error('Current password is incorrect');
+            }
+
+            user.password = updates.newPassword; // Will be hashed by pre-save hook
+            
+            // Clear refresh token to force logout
+            user.refreshToken = undefined;
+            passwordChanged = true;
+        }
+
+        await user.save();
+
+        return {
+            id: user._id,
+            email: user.email,
+            name: user.name,
+            role: user.role,
+            isActive: user.isActive,
+            isEmailVerified: user.isEmailVerified,
+            passwordChanged, // Flag to indicate password was changed
+            message: emailChanged 
+                ? 'Profile updated. Please verify your new email.' 
+                : passwordChanged 
+                    ? 'Password updated successfully. Please login again.'
+                    : undefined
+        };
+    }
 }
 
 export default new UserService();

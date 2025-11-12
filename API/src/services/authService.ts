@@ -1,5 +1,35 @@
 import User from '../db/users/user';
 import { IUser } from '../interfaces/users/IUser';
+import { verifyRefreshToken } from '../middlewares/authentication';
+import { JwtPayload } from 'jsonwebtoken';
+
+/**
+ * Generate a random username
+ */
+function generateRandomName(): string {
+  const adjectives = [
+    'Happy', 'Lucky', 'Swift', 'Bright', 'Bold', 'Clever', 'Wise', 'Calm',
+    'Mighty', 'Silent', 'Royal', 'Golden', 'Silver', 'Cosmic', 'Epic', 'Noble',
+    'Fierce', 'Gentle', 'Wild', 'Smart', 'Quick', 'Strong', 'Cool', 'Sharp',
+    'Brave', 'Cyber', 'Mystic', 'Quantum', 'Stellar', 'Thunder', 'Shadow', 'Crystal',
+    'Diamond', 'Turbo', 'Ninja', 'Phoenix', 'Dragon', 'Titan', 'Omega', 'Alpha',
+    'Prime', 'Ultra', 'Mega', 'Super', 'Hyper', 'Neo', 'Legendary', 'Elite'
+  ];
+  
+  const nouns = [
+    'Trader', 'Investor', 'Player', 'User', 'Builder', 'Explorer', 'Hunter', 'Master',
+    'Warrior', 'Knight', 'Wizard', 'Champion', 'Hero', 'Legend', 'Titan', 'Guardian',
+    'Ranger', 'Seeker', 'Voyager', 'Pioneer', 'Chief', 'Captain', 'Commander', 'Admiral',
+    'Emperor', 'King', 'Lord', 'Baron', 'Duke', 'Merchant', 'Dealer', 'Mogul',
+    'Tycoon', 'Broker', 'Agent', 'Operative', 'Specialist', 'Expert', 'Genius', 'Prodigy',
+    'Maverick', 'Ace', 'Strategist', 'Analyst', 'Architect', 'Engineer', 'Developer', 'Creator'
+  ];
+  
+  const randomAdjective = adjectives[Math.floor(Math.random() * adjectives.length)];
+  const randomNoun = nouns[Math.floor(Math.random() * nouns.length)];
+  const randomNumber = Math.floor(Math.random() * 9999);
+  return `${randomAdjective}${randomNoun}${randomNumber}`;
+}
 
 class AuthService {
     /**
@@ -9,14 +39,17 @@ class AuthService {
         // Check if user already exists
         const existingUser = await User.findOne({ email });
         if (existingUser) {
-            throw new Error('User with this email already exists');
+            throw new Error('User already exists');
         }
+
+        // Generate random name if not provided
+        const userName = name || generateRandomName();
 
         // Create user (password will be hashed by pre-save hook)
         const user = await User.create({
             email,
             password,
-            name
+            name: userName
         });
 
         // Generate access and refresh tokens
@@ -56,9 +89,6 @@ class AuthService {
             throw new Error('Invalid credentials');
         }
 
-        // Update last login
-        user.lastLogin = new Date();
-
         // Generate access and refresh tokens
         const { accessToken, refreshToken } = user.generateTokens();
 
@@ -71,8 +101,7 @@ class AuthService {
                 id: user._id,
                 email: user.email,
                 name: user.name,
-                role: user.role,
-                lastLogin: user.lastLogin
+                role: user.role
             },
             accessToken,
             refreshToken
@@ -83,48 +112,43 @@ class AuthService {
      * Refresh access token
      */
     async refreshToken(refreshToken: string) {
-        if (!refreshToken) {
-            throw new Error('Refresh token is required');
+        try {
+            const decoded = verifyRefreshToken(refreshToken) as JwtPayload;
+
+            if (!decoded || typeof decoded === 'string') {
+                throw new Error('Invalid token format');
+            }
+
+            const user = await User.findById(decoded.userId).select('+refreshToken');
+
+            if (!user) {
+                throw new Error('User not found');
+            }
+
+            // Check if token version matches
+            if (decoded.tokenVersion !== undefined && decoded.tokenVersion !== user.tokenVersion) {
+                throw new Error('Token is no longer valid. Please login again.');
+            }
+
+            // Verify the refresh token matches
+            if (user.refreshToken !== refreshToken) {
+                throw new Error('Invalid refresh token');
+            }
+
+            // Generate new tokens with current token version
+            const { accessToken, refreshToken: newRefreshToken } = user.generateTokens();
+
+            // Update refresh token
+            user.refreshToken = newRefreshToken;
+            await user.save();
+
+            return {
+                accessToken,
+                refreshToken: newRefreshToken
+            };
+        } catch (error: any) {
+            throw new Error(error.message || 'Failed to refresh token');
         }
-
-        // verifyRefreshToken is imported from authentication middleware
-        const { verifyRefreshToken } = require('../middlewares/authentication');
-        
-        // Verify refresh token
-        const decoded = verifyRefreshToken(refreshToken);
-
-        if (!decoded) {
-            throw new Error('Invalid or expired refresh token');
-        }
-
-        // Find user and verify refresh token matches
-        const user = await User.findById(decoded.id).select('+refreshToken');
-
-        if (!user) {
-            throw new Error('User not found');
-        }
-
-        if (!user.isActive) {
-            throw new Error('User account is deactivated');
-        }
-
-        // Verify the refresh token matches the one stored in database
-        if (user.refreshToken !== refreshToken) {
-            throw new Error('Invalid refresh token');
-        }
-
-        // Generate new access token
-        const newAccessToken = user.generateAccessToken();
-
-        // Rotate refresh token (more secure)
-        const newRefreshToken = user.generateRefreshToken();
-        user.refreshToken = newRefreshToken;
-        await user.save();
-
-        return {
-            accessToken: newAccessToken,
-            refreshToken: newRefreshToken
-        };
     }
 
     /**
@@ -137,6 +161,25 @@ class AuthService {
         });
 
         return { message: 'Logged out successfully' };
+    }
+
+    /**
+     * Logout user from all devices (invalidate all refresh tokens)
+     */
+    async logoutAllSessions(userId: string) {
+        const user = await User.findById(userId);
+
+        if (!user) {
+            throw new Error('User not found');
+        }
+
+        // Clear all refresh tokens
+        user.refreshToken = undefined;
+        await user.save();
+
+        return {
+            message: 'Logged out from all devices successfully'
+        };
     }
 
     /**
