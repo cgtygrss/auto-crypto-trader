@@ -1,191 +1,404 @@
+import Joi from 'joi';
 import { Request, Response, NextFunction } from 'express';
 
-type Part = 'body' | 'query' | 'params';
+// Validation schemas for user endpoints
+export const validateUserRegistration = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    email: Joi.string().email().required().messages({
+      'string.email': 'Please provide a valid email address',
+      'any.required': 'Email is required'
+    }),
+    password: Joi.string().min(6).required().messages({
+      'string.min': 'Password must be at least 6 characters',
+      'any.required': 'Password is required'
+    }),
+    name: Joi.string().required().messages({
+      'any.required': 'Name is required'
+    }),
+    role: Joi.string().valid('user', 'moderator', 'admin').default('user')
+  });
 
-interface Rule {
-  method: string;
-  pattern: string;
-  allow?: Partial<Record<Part, string[]>>;
-}
-
-interface ValidationError {
-  invalid: string[];
-  allowed: string[];
-}
-
-// Centralized allow-lists for all endpoints
-const RULES: Rule[] = [
-  // Auth routes
-  { method: 'POST', pattern: '/api/auth/register', allow: { body: ['email', 'password', 'name'] } },
-  { method: 'POST', pattern: '/api/auth/login', allow: { body: ['email', 'password'] } },
-  { method: 'POST', pattern: '/api/auth/token/refresh', allow: { body: ['refreshToken'] } },
-  { method: 'POST', pattern: '/api/auth/logout/:userId', allow: { params: ['userId'], body: [] } },
-  { method: 'POST', pattern: '/api/auth/logout', allow: { body: [] } },
-  
-  // User profile routes
-  { method: 'GET', pattern: '/api/users/me', allow: { body: [], query: [] } },
-  { method: 'PATCH', pattern: '/api/users/me', allow: { body: ['name', 'email', 'currentPassword', 'newPassword'] } },
-  
-  // User management routes (Admin)
-  { method: 'GET', pattern: '/api/users/stats', allow: { body: [], query: [] } },
-  { method: 'GET', pattern: '/api/users/search', allow: { body: [], query: ['q', 'limit'] } },
-  { method: 'GET', pattern: '/api/users', allow: { body: [], query: ['page', 'limit', 'role', 'isActive', 'isEmailVerified', 'search', 'sortBy', 'order'] } },
-  { method: 'POST', pattern: '/api/users', allow: { body: ['email', 'password', 'name', 'role'] } },
-  { method: 'GET', pattern: '/api/users/:id', allow: { params: ['id'], body: [], query: [] } },
-  { method: 'PUT', pattern: '/api/users/:id', allow: { params: ['id'], body: ['name', 'email', 'role', 'isActive', 'isEmailVerified'] } },
-  { method: 'PATCH', pattern: '/api/users/:id/status', allow: { params: ['id'], body: ['isActive'] } },
-  { method: 'PATCH', pattern: '/api/users/:id/role', allow: { params: ['id'], body: ['role'] } },
-  { method: 'DELETE', pattern: '/api/users/:id', allow: { params: ['id'], body: [], query: [] } },
-];
-
-const STRICT_DEFAULT = true; // reject unknown fields for routes not listed
-
-/**
- * Convert Express pattern to regex, handling :param placeholders
- */
-function patternToRegex(pattern: string): RegExp {
-  const regexPattern = pattern
-    .split('/')
-    .map(segment => {
-      if (!segment) return '';
-      if (segment.startsWith(':')) return '[^/]+';
-      return segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    })
-    .join('/');
-  return new RegExp(`^${regexPattern}/?$`);
-}
-
-/**
- * Extract parameter names from Express pattern
- */
-function extractParamNames(pattern: string): string[] {
-  const matches = pattern.match(/:([A-Za-z0-9_]+)/g);
-  return matches ? matches.map(match => match.slice(1)) : [];
-}
-
-/**
- * Find matching rule for the request
- */
-function findRule(method: string, path: string): Rule | null {
-  const normalizedPath = path.split('?')[0].replace(/\/$/, '') || '/';
-  
-  for (const rule of RULES) {
-    if (rule.method.toUpperCase() === method.toUpperCase()) {
-      const regex = patternToRegex(rule.pattern);
-      if (regex.test(normalizedPath)) {
-        return rule;
-      }
-    }
-  }
-  return null;
-}
-
-/**
- * Check if value is a plain object
- */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * Validate that object only contains allowed keys
- */
-function validateKeys(
-  data: unknown,
-  allowedKeys: string[]
-): ValidationError | null {
-  if (!isPlainObject(data)) {
-    return null;
-  }
-
-  const allowedSet = new Set(allowedKeys);
-  const actualKeys = Object.keys(data);
-  const invalidKeys = actualKeys.filter(key => !allowedSet.has(key));
-
-  if (invalidKeys.length > 0) {
-    return {
-      invalid: invalidKeys,
-      allowed: allowedKeys
-    };
-  }
-
-  return null;
-}
-
-/**
- * Global validation middleware
- */
-export function validationHandler(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): void {
-  const fullPath = `${req.baseUrl || ''}${req.path || ''}`;
-  const rule = findRule(req.method, fullPath);
-
-  // No rule found - apply strict default if enabled
-  if (!rule) {
-    if (!STRICT_DEFAULT) {
-      return next();
-    }
-
-    // Reject any body or query fields when no rule is defined
-    const bodyError = validateKeys(req.body, []);
-    if (bodyError) {
-      res.status(400).json({
-        error: 'ValidationError',
-        message: 'Unexpected fields in body. No validation rule defined for this endpoint.',
-        path: `${req.method} ${fullPath}`,
-        invalid: bodyError.invalid,
-        allowed: bodyError.allowed
-      });
-      return;
-    }
-
-    const queryError = validateKeys(req.query, []);
-    if (queryError) {
-      res.status(400).json({
-        error: 'ValidationError',
-        message: 'Unexpected fields in query. No validation rule defined for this endpoint.',
-        path: `${req.method} ${fullPath}`,
-        invalid: queryError.invalid,
-        allowed: queryError.allowed
-      });
-      return;
-    }
-
-    return next();
-  }
-
-  // Rule found - validate each part
-  const allowedParams = rule.allow?.params ?? extractParamNames(rule.pattern);
-
-  const validations: Array<{
-    part: Part;
-    data: unknown;
-    allowed: string[] | undefined;
-  }> = [
-    { part: 'params', data: req.params, allowed: allowedParams },
-    { part: 'query', data: req.query, allowed: rule.allow?.query },
-    { part: 'body', data: req.body, allowed: rule.allow?.body },
-  ];
-
-  for (const { part, data, allowed } of validations) {
-    // Skip if no allow-list is defined for this part
-    if (allowed === undefined) continue;
-
-    const error = validateKeys(data, allowed);
-    if (error) {
-      res.status(400).json({
-        error: 'ValidationError',
-        message: `Unexpected fields in ${part}`,
-        path: `${req.method} ${fullPath}`,
-        invalid: error.invalid,
-        allowed: error.allowed
-      });
-      return;
-    }
+  const { error } = schema.validate(req.body);
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: error.details[0].message
+    });
   }
 
   next();
-}
+};
+
+export const validateUserLogin = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    email: Joi.string().email().required().messages({
+      'string.email': 'Please provide a valid email address',
+      'any.required': 'Email is required'
+    }),
+    password: Joi.string().required().messages({
+      'any.required': 'Password is required'
+    })
+  });
+
+  const { error } = schema.validate(req.body);
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: error.details[0].message
+    });
+  }
+
+  next();
+};
+
+export const validateUserUpdate = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    name: Joi.string().optional(),
+    email: Joi.string().email().optional(),
+    role: Joi.string().valid('user', 'moderator', 'admin').optional(),
+    isActive: Joi.boolean().optional()
+  }).min(1);
+
+  const { error } = schema.validate(req.body);
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: error.details[0].message
+    });
+  }
+
+  next();
+};
+
+export const validateUserId = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    id: Joi.string().required().messages({
+      'any.required': 'User ID is required'
+    })
+  });
+
+  const { error } = schema.validate(req.params);
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: error.details[0].message
+    });
+  }
+
+  next();
+};
+
+export const validateUserQuery = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    page: Joi.number().integer().min(1).default(1),
+    limit: Joi.number().integer().min(1).max(100).default(10),
+    role: Joi.string().valid('user', 'moderator', 'admin').optional(),
+    isActive: Joi.boolean().optional(),
+    search: Joi.string().optional()
+  });
+
+  const { error, value } = schema.validate(req.query);
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: error.details[0].message
+    });
+  }
+
+  req.query = value;
+  next();
+};
+
+export const validatePasswordChange = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    currentPassword: Joi.string().required().messages({
+      'any.required': 'Current password is required'
+    }),
+    newPassword: Joi.string().min(6).required().messages({
+      'string.min': 'New password must be at least 6 characters',
+      'any.required': 'New password is required'
+    })
+  });
+
+  const { error } = schema.validate(req.body);
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: error.details[0].message
+    });
+  }
+
+  next();
+};
+
+// Validation schemas for token monitor endpoints
+export const validateTokenTransactions = (req: Request, res: Response, next: NextFunction) => {
+  const paramsSchema = Joi.object({
+    tokenMint: Joi.string().required().length(44).messages({
+      'string.length': 'Token mint address must be exactly 44 characters',
+      'any.required': 'Token mint address is required'
+    })
+  });
+
+  const querySchema = Joi.object({
+    limit: Joi.number().integer().min(1).max(1000).default(100)
+  });
+
+  const { error: paramsError } = paramsSchema.validate(req.params);
+  if (paramsError) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: paramsError.details[0].message
+    });
+  }
+
+  const { error: queryError, value } = querySchema.validate(req.query);
+  if (queryError) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: queryError.details[0].message
+    });
+  }
+
+  req.query = value;
+  next();
+};
+
+export const validateWhaleWallets = (req: Request, res: Response, next: NextFunction) => {
+  const paramsSchema = Joi.object({
+    tokenMint: Joi.string().required().length(44).messages({
+      'string.length': 'Token mint address must be exactly 44 characters',
+      'any.required': 'Token mint address is required'
+    })
+  });
+
+  const querySchema = Joi.object({
+    minAmount: Joi.number().min(0).default(1000),
+    limit: Joi.number().integer().min(1).max(10000).default(1000)
+  });
+
+  const { error: paramsError } = paramsSchema.validate(req.params);
+  if (paramsError) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: paramsError.details[0].message
+    });
+  }
+
+  const { error: queryError, value } = querySchema.validate(req.query);
+  if (queryError) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: queryError.details[0].message
+    });
+  }
+
+  req.query = value;
+  next();
+};
+
+export const validateTopBuyers = (req: Request, res: Response, next: NextFunction) => {
+  const paramsSchema = Joi.object({
+    tokenMint: Joi.string().required().length(44).messages({
+      'string.length': 'Token mint address must be exactly 44 characters',
+      'any.required': 'Token mint address is required'
+    })
+  });
+
+  const querySchema = Joi.object({
+    limit: Joi.number().integer().min(1).max(100).default(20)
+  });
+
+  const { error: paramsError } = paramsSchema.validate(req.params);
+  if (paramsError) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: paramsError.details[0].message
+    });
+  }
+
+  const { error: queryError, value } = querySchema.validate(req.query);
+  if (queryError) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: queryError.details[0].message
+    });
+  }
+
+  req.query = value;
+  next();
+};
+
+export const validateTopSellers = (req: Request, res: Response, next: NextFunction) => {
+  const paramsSchema = Joi.object({
+    tokenMint: Joi.string().required().length(44).messages({
+      'string.length': 'Token mint address must be exactly 44 characters',
+      'any.required': 'Token mint address is required'
+    })
+  });
+
+  const querySchema = Joi.object({
+    limit: Joi.number().integer().min(1).max(100).default(20)
+  });
+
+  const { error: paramsError } = paramsSchema.validate(req.params);
+  if (paramsError) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: paramsError.details[0].message
+    });
+  }
+
+  const { error: queryError, value } = querySchema.validate(req.query);
+  if (queryError) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: queryError.details[0].message
+    });
+  }
+
+  req.query = value;
+  next();
+};
+
+// Validation for Solana address parameter
+export const validateSolanaAddress = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    address: Joi.string().required().length(44).messages({
+      'string.length': 'Solana address must be exactly 44 characters',
+      'any.required': 'Solana address is required'
+    })
+  });
+
+  const { error } = schema.validate(req.params);
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: error.details[0].message
+    });
+  }
+
+  next();
+};
+
+// Validation for transaction history query
+export const validateTransactionHistory = (req: Request, res: Response, next: NextFunction) => {
+  const paramsSchema = Joi.object({
+    address: Joi.string().required().length(44).messages({
+      'string.length': 'Solana address must be exactly 44 characters',
+      'any.required': 'Solana address is required'
+    })
+  });
+
+  const querySchema = Joi.object({
+    limit: Joi.number().integer().min(1).max(100).default(10)
+  });
+
+  const { error: paramsError } = paramsSchema.validate(req.params);
+  if (paramsError) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: paramsError.details[0].message
+    });
+  }
+
+  const { error: queryError, value } = querySchema.validate(req.query);
+  if (queryError) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: queryError.details[0].message
+    });
+  }
+
+  req.query = value;
+  next();
+};
+
+// Validation for user registration
+export const validateRegister = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    email: Joi.string().email().required().messages({
+      'string.email': 'Please provide a valid email address',
+      'any.required': 'Email is required'
+    }),
+    password: Joi.string().min(6).required().messages({
+      'string.min': 'Password must be at least 6 characters',
+      'any.required': 'Password is required'
+    }),
+    name: Joi.string().required().messages({
+      'any.required': 'Name is required'
+    })
+  });
+
+  const { error } = schema.validate(req.body);
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: error.details[0].message
+    });
+  }
+
+  next();
+};
+
+// Validation for user login
+export const validateLogin = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    email: Joi.string().email().required().messages({
+      'string.email': 'Please provide a valid email address',
+      'any.required': 'Email is required'
+    }),
+    password: Joi.string().required().messages({
+      'any.required': 'Password is required'
+    })
+  });
+
+  const { error } = schema.validate(req.body);
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: error.details[0].message
+    });
+  }
+
+  next();
+};
+
+// Validation for refresh token
+export const validateRefreshToken = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    refreshToken: Joi.string().required().messages({
+      'any.required': 'Refresh token is required'
+    })
+  });
+
+  const { error } = schema.validate(req.body);
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation error',
+      error: error.details[0].message
+    });
+  }
+
+  next();
+};

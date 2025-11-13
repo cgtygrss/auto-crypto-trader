@@ -1,27 +1,38 @@
-import { Router } from 'express';
-import authController from '../controllers/authController';
-import { authenticate, rateLimit } from '../middlewares/authentication';
+import express from 'express';
+import { authenticate } from '../middlewares/authentication';
+import {
+  validateRegister,
+  validateLogin,
+  validateRefreshToken
+} from '../middlewares/validationHandler';
 
-const router = Router();
+import {
+  registerController,
+  loginController,
+  refreshTokenController,
+  logoutController
+} from '../controllers/authController';
+
+const router = express.Router();
 
 /**
  * Public routes
  */
 
 // Register a new user
-router.post('/register', rateLimit(10, 15 * 60 * 1000), authController.register);
+router.post('/register', validateRegister, registerController);
 
 // Login user
-router.post('/login', rateLimit(10, 15 * 60 * 1000), authController.login);
+router.post('/login', validateLogin, loginController);
 
 // Refresh access token
-router.post('/refresh', rateLimit(20, 15 * 60 * 1000), authController.refreshToken);
+router.post('/refresh', validateRefreshToken, refreshTokenController);
 
 /**
  * Protected routes (require authentication)
  */
 
 // Logout user
-router.post('/logout', authenticate, authController.logout);
+router.post('/logout', authenticate, logoutController);
 
 export default router;

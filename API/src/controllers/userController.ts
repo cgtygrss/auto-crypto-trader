@@ -1,267 +1,221 @@
 import { Request, Response } from 'express';
-import userService from '../services/userService';
-import { UserRole } from '../interfaces/users/IUser';
 import asyncHandler from '../middlewares/asyncHandler';
+import {
+  getAllUsers,
+  createUser,
+  getUserById,
+  updateUser,
+  deleteUser,
+  updatePassword,
+  toggleUserStatus,
+  getUserStats,
+  searchUsers
+} from '../services/userService';
 
 /**
- * Helper to parse boolean query parameters.
+ * Get all users
+ * @route GET /api/users
+ * @access Private (Admin)
  */
-const parseBoolean = (value: any): boolean | undefined => {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    return undefined;
-};
+export const getAllUsersController = asyncHandler(async (req: Request, res: Response) => {
+  const { page, limit, role, isActive, search, sortBy, order } = req.query;
 
-class UserController {
-    /**
-     * Get all users with filtering and pagination
-     * @route GET /api/users
-     * @access Admin only
-     */
-    getAllUsers = asyncHandler(async (req: Request, res: Response) => {
-        const result = await userService.getAllUsers({
-            page: parseInt(req.query.page as string),
-            limit: parseInt(req.query.limit as string),
-            role: req.query.role as UserRole,
-            isActive: parseBoolean(req.query.isActive),
-            isEmailVerified: parseBoolean(req.query.isEmailVerified),
-            search: req.query.search as string,
-            sortBy: req.query.sortBy as string,
-            order: req.query.order as 'asc' | 'desc'
-        });
-        res.sendSuccess(result, 'Users retrieved successfully');
-    });
+  const options = {
+    page: parseInt(page as string) || 1,
+    limit: parseInt(limit as string) || 10,
+    role: role as any,
+    isActive: isActive === 'true' ? true : isActive === 'false' ? false : undefined,
+    search: search as string,
+    sortBy: sortBy as string,
+    order: order as 'asc' | 'desc'
+  };
 
-    /**
-     * Create new user
-     * @route POST /api/users
-     * @access Admin only
-     */
-    createUser = asyncHandler(async (req: Request, res: Response) => {
-        const { email, password, name, role } = req.body;
+  const result = await getAllUsers(options);
+  res.sendSuccess(result, 'Users retrieved successfully');
+});
 
-        if (!email || !password || !name) {
-            return res.sendBadRequest('Email, password, and name are required');
-        }
+/**
+ * Create a new user
+ * @route POST /api/users
+ * @access Private (Admin)
+ */
+export const createUserController = asyncHandler(async (req: Request, res: Response) => {
+  const { email, password, name, role } = req.body;
 
-        if (!userService.validateEmail(email)) {
-            return res.sendBadRequest('Invalid email format');
-        }
+  const result = await createUser({ email, password, name, role });
+  res.sendCreated(result, 'User created successfully');
+});
 
-        const passwordValidation = userService.validatePassword(password);
-        if (!passwordValidation.valid) {
-            return res.sendBadRequest(passwordValidation.message || 'Invalid password');
-        }
+/**
+ * Get current user
+ * @route GET /api/users/me
+ * @access Private
+ */
+export const getCurrentUserController = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.user) {
+    res.sendUnauthorized('Not authenticated');
+    return;
+  }
 
-        if (role && !Object.values(UserRole).includes(role as UserRole)) {
-            return res.sendBadRequest('Invalid role. Must be: user, admin, or moderator');
-        }
+  const user = await getUserById(req.user.id);
+  res.sendSuccess(user, 'Current user retrieved successfully');
+});
 
-        const user = await userService.createUser({ email, password, name, role: role as UserRole });
-        res.sendCreated(user, 'User created successfully');
-    });
+/**
+ * Get user by ID
+ * @route GET /api/users/:id
+ * @access Private
+ */
+export const getUserByIdController = asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
 
-    /**
-     * Get user by ID
-     * @route GET /api/users/:id
-     * @access Owner or Admin
-     */
-    getUserById = asyncHandler(async (req: Request, res: Response) => {
-        const user = await userService.getUserById(req.params.id);
+  if (!req.user) {
+    res.sendUnauthorized('Not authenticated');
+    return;
+  }
 
-        if (!user) {
-            return res.sendNotFound('User not found');
-        }
+  // Check if user is accessing their own data or is admin
+  if (req.user.id !== id && req.user.role !== 'admin') {
+    res.sendForbidden('Not authorized to access this resource');
+    return;
+  }
 
-        res.sendSuccess(user, 'User retrieved successfully');
-    });
+  const user = await getUserById(id);
+  res.sendSuccess(user, 'User retrieved successfully');
+});
 
-    /**
-     * Update user
-     * @route PUT /api/users/:id
-     * @access Owner or Admin
-     */
-    updateUser = asyncHandler(async (req: Request, res: Response) => {
-        const user = await userService.updateUser(req.params.id, req.body);
+/**
+ * Update user
+ * @route PATCH /api/users/:id
+ * @access Private
+ */
+export const updateUserController = asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const updateData = req.body;
 
-        if (!user) {
-            return res.sendNotFound('User not found');
-        }
+  if (!req.user) {
+    res.sendUnauthorized('Not authenticated');
+    return;
+  }
 
-        res.sendSuccess(user, 'User updated successfully');
-    });
+  // Check if user is updating their own data or is admin
+  if (req.user.id !== id && req.user.role !== 'admin') {
+    res.sendForbidden('Not authorized to update this resource');
+    return;
+  }
 
-    /**
-     * Delete user
-     * @route DELETE /api/users/:id
-     * @access Admin only
-     */
-    deleteUser = asyncHandler(async (req: Request, res: Response) => {
-        const user = await userService.deleteUser(req.params.id);
+  // Non-admin users cannot change role
+  if (req.user.role !== 'admin' && updateData.role) {
+    res.sendForbidden('Not authorized to change user role');
+    return;
+  }
 
-        if (!user) {
-            return res.sendNotFound('User not found');
-        }
+  const user = await updateUser(id, updateData);
+  res.sendSuccess(user, 'User updated successfully');
+});
 
-        res.sendSuccess({ id: req.params.id }, 'User deleted successfully');
-    });
+/**
+ * Delete user
+ * @route DELETE /api/users/:id
+ * @access Private (Admin)
+ */
+export const deleteUserController = asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
 
-    /**
-     * Get current user profile
-     * @route GET /api/users/me
-     * @access Private
-     */
-    getCurrentUser = asyncHandler(async (req: Request, res: Response) => {
-        if (!req.user) {
-            return res.sendUnauthorized('Not authenticated');
-        }
+  if (!req.user) {
+    res.sendUnauthorized('Not authenticated');
+    return;
+  }
 
-        const user = await userService.getUserById(req.user.id);
+  // Prevent self-deletion
+  if (req.user.id === id) {
+    res.sendBadRequest('Cannot delete your own account');
+    return;
+  }
 
-        if (!user) {
-            return res.sendNotFound('User not found');
-        }
+  await deleteUser(id);
+  res.sendSuccess(null, 'User deleted successfully');
+});
 
-        res.sendSuccess(user, 'Profile retrieved successfully');
-    });
+/**
+ * Get user statistics
+ * @route GET /api/users/stats
+ * @access Private (Admin)
+ */
+export const getUserStatsController = asyncHandler(async (req: Request, res: Response) => {
+  const stats = await getUserStats();
+  res.sendSuccess(stats, 'User statistics retrieved successfully');
+});
 
-    /**
-     * Update current user profile (name, email, password)
-     * @route PATCH /api/users/me
-     * @access Private
-     */
-    updateUserProfile = asyncHandler(async (req: Request, res: Response) => {
-        if (!req.user) {
-            return res.sendUnauthorized('Not authenticated');
-        }
+/**
+ * Search users
+ * @route GET /api/users/search
+ * @access Private (Admin)
+ */
+export const searchUsersController = asyncHandler(async (req: Request, res: Response) => {
+  const { query, limit } = req.query;
 
-        const { name, email, currentPassword, newPassword } = req.body;
+  if (!query) {
+    res.sendBadRequest('Search query is required');
+    return;
+  }
 
-        // Validate at least one field is provided
-        if (!name && !email && !newPassword) {
-            return res.sendBadRequest('At least one field (name, email, or newPassword) must be provided');
-        }
+  const users = await searchUsers(query as string, parseInt(limit as string) || 20);
+  res.sendSuccess(users, 'Users search completed');
+});
 
-        // Validate name if provided
-        if (name !== undefined) {
-            if (typeof name !== 'string' || name.trim().length < 2) {
-                return res.sendBadRequest('Name must be at least 2 characters long');
-            }
-            if (name.trim().length > 50) {
-                return res.sendBadRequest('Name must not exceed 50 characters');
-            }
-        }
+/**
+ * Change password
+ * @route PATCH /api/users/:id/password
+ * @access Private
+ */
+export const changePasswordController = asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { currentPassword, newPassword } = req.body;
 
-        // Validate email if provided
-        if (email !== undefined) {
-            if (!userService.validateEmail(email)) {
-                return res.sendBadRequest('Invalid email format');
-            }
-        }
+  if (!req.user) {
+    res.sendUnauthorized('Not authenticated');
+    return;
+  }
 
-        // Validate password if provided
-        if (newPassword !== undefined) {
-            if (!currentPassword) {
-                return res.sendBadRequest('Current password is required to change password');
-            }
+  // Users can only change their own password
+  if (req.user.id !== id) {
+    res.sendForbidden('Not authorized to change this password');
+    return;
+  }
 
-            const passwordValidation = userService.validatePassword(newPassword);
-            if (!passwordValidation.valid) {
-                return res.sendBadRequest(passwordValidation.message || 'Invalid password');
-            }
-        }
+  await updatePassword(id, currentPassword, newPassword);
+  res.sendSuccess(null, 'Password changed successfully');
+});
 
-        // Update user profile
-        const updatedUser = await userService.updateUserProfile(
-            req.user.id,
-            { name, email, currentPassword, newPassword }
-        );
+/**
+ * Toggle user status
+ * @route PATCH /api/users/:id/status
+ * @access Private (Admin)
+ */
+export const toggleUserStatusController = asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
 
-        // If password was changed, return different response
-        if (updatedUser.passwordChanged) {
-            return res.status(200).json({
-                success: true,
-                message: 'Password updated successfully. Please login again with your new password.',
-                data: {
-                    id: updatedUser.id,
-                    email: updatedUser.email,
-                    name: updatedUser.name,
-                    passwordChanged: true,
-                    requiresLogin: true
-                }
-            });
-        }
+  const user = await getUserById(id);
+  const updatedUser = await toggleUserStatus(id, !user.isActive);
 
-        res.sendSuccess(updatedUser, 'Profile updated successfully');
-    });
+  res.sendSuccess(updatedUser, 'User status toggled successfully');
+});
 
-    /**
-     * Get user statistics
-     * @route GET /api/users/stats
-     * @access Admin only
-     */
-    getUserStats = asyncHandler(async (req: Request, res: Response) => {
-        const stats = await userService.getUserStats();
-        res.sendSuccess(stats, 'User statistics retrieved successfully');
-    });
+/**
+ * Update user role
+ * @route PATCH /api/users/:id/role
+ * @access Private (Admin)
+ */
+export const updateUserRoleController = asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { role } = req.body;
 
-    /**
-     * Search users
-     * @route GET /api/users/search
-     * @access Admin only
-     */
-    searchUsers = asyncHandler(async (req: Request, res: Response) => {
-        const { q, limit } = req.query;
+  if (!role || !['user', 'moderator', 'admin'].includes(role)) {
+    res.sendBadRequest('Valid role is required (user, moderator, admin)');
+    return;
+  }
 
-        if (!q) {
-            return res.sendBadRequest('Search query is required');
-        }
-
-        const users = await userService.searchUsers(q as string, limit ? parseInt(limit as string) : 10);
-        res.sendSuccess({ users, count: users.length }, 'Search results retrieved successfully');
-    });
-
-    /**
-     * Toggle user active status
-     * @route PATCH /api/users/:id/status
-     * @access Admin only
-     */
-    toggleUserStatus = asyncHandler(async (req: Request, res: Response) => {
-        const { isActive } = req.body;
-
-        if (typeof isActive !== 'boolean') {
-            return res.sendBadRequest('isActive must be a boolean value');
-        }
-
-        const user = await userService.toggleUserStatus(req.params.id, isActive);
-
-        if (!user) {
-            return res.sendNotFound('User not found');
-        }
-
-        res.sendSuccess(user, `User ${isActive ? 'activated' : 'deactivated'} successfully`);
-    });
-
-    /**
-     * Update user role
-     * @route PATCH /api/users/:id/role
-     * @access Admin only
-     */
-    updateUserRole = asyncHandler(async (req: Request, res: Response) => {
-        const { role } = req.body;
-
-        if (!role) {
-            return res.sendBadRequest('Role is required');
-        }
-
-        const user = await userService.updateUserRole(req.params.id, role);
-
-        if (!user) {
-            return res.sendNotFound('User not found');
-        }
-
-        res.sendSuccess(user, 'User role updated successfully');
-    });
-}
-
-export default new UserController();
+  const updatedUser = await updateUser(id, { role });
+  res.sendSuccess(updatedUser, 'User role updated successfully');
+});

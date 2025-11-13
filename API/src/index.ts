@@ -34,6 +34,8 @@ app.use(cors(corsOptions));
 app.use(bodyParser.json({ limit: '10mb' })); // Add size limit
 app.use(bodyParser.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // Disable x-powered-by header for security
 app.disable('x-powered-by');

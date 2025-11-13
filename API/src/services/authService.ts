@@ -1,12 +1,11 @@
 import User from '../db/users/user';
-import { IUser } from '../interfaces/users/IUser';
 import { verifyRefreshToken } from '../middlewares/authentication';
 import { JwtPayload } from 'jsonwebtoken';
 
 /**
  * Generate a random username
  */
-function generateRandomName(): string {
+const generateRandomName = (): string => {
   const adjectives = [
     'Happy', 'Lucky', 'Swift', 'Bright', 'Bold', 'Clever', 'Wise', 'Calm',
     'Mighty', 'Silent', 'Royal', 'Golden', 'Silver', 'Cosmic', 'Epic', 'Noble',
@@ -29,181 +28,154 @@ function generateRandomName(): string {
   const randomNoun = nouns[Math.floor(Math.random() * nouns.length)];
   const randomNumber = Math.floor(Math.random() * 9999);
   return `${randomAdjective}${randomNoun}${randomNumber}`;
-}
+};
 
-class AuthService {
-    /**
-     * Register a new user
-     */
-    async register(email: string, password: string, name?: string) {
-        // Check if user already exists
-        const existingUser = await User.findOne({ email });
-        if (existingUser) {
-            throw new Error('User already exists');
-        }
+/**
+ * Register a new user
+ */
+export const register = async (email: string, password: string, name?: string) => {
+  // Check if user already exists
+  const existingUser = await User.findOne({ email });
+  if (existingUser) {
+    throw new Error('User already exists');
+  }
 
-        // Generate random name if not provided
-        const userName = name || generateRandomName();
+  // Generate random name if not provided
+  const userName = name || generateRandomName();
 
-        // Create user (password will be hashed by pre-save hook)
-        const user = await User.create({
-            email,
-            password,
-            name: userName
-        });
+  // Create user (password will be hashed by pre-save hook)
+  const user = await User.create({
+    email,
+    password,
+    name: userName
+  });
 
-        // Generate access and refresh tokens
-        const { accessToken, refreshToken } = user.generateTokens();
+  // Generate access and refresh tokens
+  const { accessToken, refreshToken } = user.generateTokens();
 
-        // Save refresh token to database
-        user.refreshToken = refreshToken;
-        await user.save();
+  // Save refresh token to database
+  user.refreshToken = refreshToken;
+  await user.save();
 
-        return {
-            user: {
-                id: user._id,
-                email: user.email,
-                name: user.name,
-                role: user.role
-            },
-            accessToken,
-            refreshToken
-        };
+  return {
+    user: {
+      id: user._id,
+      email: user.email,
+      name: user.name,
+      role: user.role
+    },
+    accessToken,
+    refreshToken
+  };
+};
+
+/**
+ * Login user
+ */
+export const login = async (email: string, password: string) => {
+  // Find user and include password field
+  const user = await User.findOne({ email, isActive: true }).select('+password');
+
+  if (!user) {
+    throw new Error('Invalid credentials');
+  }
+
+  // Verify password
+  const isPasswordValid = await user.comparePassword(password);
+
+  if (!isPasswordValid) {
+    throw new Error('Invalid credentials');
+  }
+
+  // Generate access and refresh tokens
+  const { accessToken, refreshToken } = user.generateTokens();
+
+  // Save refresh token to database
+  user.refreshToken = refreshToken;
+  await user.save();
+
+  return {
+    user: {
+      id: user._id,
+      email: user.email,
+      name: user.name,
+      role: user.role
+    },
+    accessToken,
+    refreshToken
+  };
+};
+
+/**
+ * Refresh access token
+ */
+export const refreshToken = async (refreshToken: string) => {
+  try {
+    const decoded = verifyRefreshToken(refreshToken) as JwtPayload;
+
+    if (!decoded || typeof decoded === 'string') {
+      throw new Error('Invalid token format');
     }
 
-    /**
-     * Login user
-     */
-    async login(email: string, password: string) {
-        // Find user and include password field
-        const user = await User.findOne({ email, isActive: true }).select('+password');
+    const user = await User.findById(decoded.userId).select('+refreshToken');
 
-        if (!user) {
-            throw new Error('Invalid credentials');
-        }
-
-        // Verify password
-        const isPasswordValid = await user.comparePassword(password);
-
-        if (!isPasswordValid) {
-            throw new Error('Invalid credentials');
-        }
-
-        // Generate access and refresh tokens
-        const { accessToken, refreshToken } = user.generateTokens();
-
-        // Save refresh token to database
-        user.refreshToken = refreshToken;
-        await user.save();
-
-        return {
-            user: {
-                id: user._id,
-                email: user.email,
-                name: user.name,
-                role: user.role
-            },
-            accessToken,
-            refreshToken
-        };
+    if (!user) {
+      throw new Error('User not found');
     }
 
-    /**
-     * Refresh access token
-     */
-    async refreshToken(refreshToken: string) {
-        try {
-            const decoded = verifyRefreshToken(refreshToken) as JwtPayload;
-
-            if (!decoded || typeof decoded === 'string') {
-                throw new Error('Invalid token format');
-            }
-
-            const user = await User.findById(decoded.userId).select('+refreshToken');
-
-            if (!user) {
-                throw new Error('User not found');
-            }
-
-            // Check if token version matches
-            if (decoded.tokenVersion !== undefined && decoded.tokenVersion !== user.tokenVersion) {
-                throw new Error('Token is no longer valid. Please login again.');
-            }
-
-            // Verify the refresh token matches
-            if (user.refreshToken !== refreshToken) {
-                throw new Error('Invalid refresh token');
-            }
-
-            // Generate new tokens with current token version
-            const { accessToken, refreshToken: newRefreshToken } = user.generateTokens();
-
-            // Update refresh token
-            user.refreshToken = newRefreshToken;
-            await user.save();
-
-            return {
-                accessToken,
-                refreshToken: newRefreshToken
-            };
-        } catch (error: any) {
-            throw new Error(error.message || 'Failed to refresh token');
-        }
+    // Check if token version matches
+    if (decoded.tokenVersion !== undefined && decoded.tokenVersion !== user.tokenVersion) {
+      throw new Error('Token is no longer valid. Please login again.');
     }
 
-    /**
-     * Logout user
-     */
-    async logout(userId: string) {
-        // Remove refresh token from database
-        await User.findByIdAndUpdate(userId, { 
-            $unset: { refreshToken: 1 } 
-        });
-
-        return { message: 'Logged out successfully' };
+    // Verify the refresh token matches
+    if (user.refreshToken !== refreshToken) {
+      throw new Error('Invalid refresh token');
     }
 
-    /**
-     * Logout user from all devices (invalidate all refresh tokens)
-     */
-    async logoutAllSessions(userId: string) {
-        const user = await User.findById(userId);
+    // Generate new tokens with current token version
+    const { accessToken, refreshToken: newRefreshToken } = user.generateTokens();
 
-        if (!user) {
-            throw new Error('User not found');
-        }
+    // Update refresh token
+    user.refreshToken = newRefreshToken;
+    await user.save();
 
-        // Clear all refresh tokens
-        user.refreshToken = undefined;
-        await user.save();
+    return {
+      accessToken,
+      refreshToken: newRefreshToken
+    };
+  } catch (error: any) {
+    throw new Error(error.message || 'Failed to refresh token');
+  }
+};
 
-        return {
-            message: 'Logged out from all devices successfully'
-        };
-    }
+/**
+ * Logout user
+ */
+export const logout = async (userId: string) => {
+  // Remove refresh token from database
+  await User.findByIdAndUpdate(userId, { 
+    $unset: { refreshToken: 1 } 
+  });
 
-    /**
-     * Validate email format
-     */
-    validateEmail(email: string): boolean {
-        const emailRegex = /^\S+@\S+\.\S+$/;
-        return emailRegex.test(email);
-    }
+  return { message: 'Logged out successfully' };
+};
 
-    /**
-     * Validate password strength
-     */
-    validatePassword(password: string): { valid: boolean; message?: string } {
-        if (!password) {
-            return { valid: false, message: 'Password is required' };
-        }
+/**
+ * Logout user from all devices (invalidate all refresh tokens)
+ */
+export const logoutAllSessions = async (userId: string) => {
+  const user = await User.findById(userId);
 
-        if (password.length < 6) {
-            return { valid: false, message: 'Password must be at least 6 characters' };
-        }
+  if (!user) {
+    throw new Error('User not found');
+  }
 
-        return { valid: true };
-    }
-}
+  // Clear all refresh tokens
+  user.refreshToken = undefined;
+  await user.save();
 
-export default new AuthService();
+  return {
+    message: 'Logged out from all devices successfully'
+  };
+};
