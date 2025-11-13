@@ -1,4 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
+import dotenv from 'dotenv';
+
+dotenv.config();
 
 // Extend Express Response to include custom methods
 export interface ApiResponse {

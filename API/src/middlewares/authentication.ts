@@ -1,6 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import User from '../db/users/user';
+import dotenv from 'dotenv';
+
+dotenv.config();
 
 // Extend Express Request to include user property
 declare global {

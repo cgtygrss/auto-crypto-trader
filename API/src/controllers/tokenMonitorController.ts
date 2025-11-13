@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import asyncHandler from '../middlewares/asyncHandler';
 import {
   getTokenTransactions,
   getWhaleWallets,
@@ -6,104 +7,56 @@ import {
   getTopSellers
 } from '../services/tokenMonitorService';
 
-export const getTokenTransactionsController = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { tokenMint } = req.params;
-    const limit = parseInt(req.query.limit as string) || 100;
-    
-    const transactions = await getTokenTransactions(tokenMint, limit);
-    
-    res.status(200).json({
-      success: true,
-      message: 'Token transactions retrieved successfully',
-      data: {
-        tokenMint,
-        count: transactions.length,
-        transactions
-      }
-    });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: 'Failed to get token transactions',
-      error: error.message
-    });
-  }
-};
+export const getTokenTransactionsController = asyncHandler(async (req: Request, res: Response) => {
+  const { tokenMint } = req.params;
+  const limit = parseInt(req.query.limit as string) || 100;
+  
+  const transactions = await getTokenTransactions(tokenMint, limit);
+  
+  res.sendSuccess({
+    tokenMint,
+    count: transactions.length,
+    transactions
+  }, 'Token transactions retrieved successfully');
+});
 
-export const getWhaleWalletsController = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { tokenMint } = req.params;
-    const minAmount = parseFloat(req.query.minAmount as string) || 1000;
-    const limit = parseInt(req.query.limit as string) || 1000;
-    
-    const whales = await getWhaleWallets(tokenMint, minAmount, limit);
-    
-    res.status(200).json({
-      success: true,
-      message: 'Whale wallets retrieved successfully',
-      data: {
-        tokenMint,
-        minAmount,
-        count: whales.length,
-        whales
-      }
-    });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: 'Failed to get whale wallets',
-      error: error.message
-    });
-  }
-};
+export const getWhaleWalletsController = asyncHandler(async (req: Request, res: Response) => {
+  const { tokenMint } = req.params;
+  const minAmount = parseFloat(req.query.minAmount as string) || 1000;
+  const limit = parseInt(req.query.limit as string) || 1000;
+  
+  const whales = await getWhaleWallets(tokenMint, minAmount, limit);
+  
+  res.sendSuccess({
+    tokenMint,
+    minAmount,
+    count: whales.length,
+    whales
+  }, 'Whale wallets retrieved successfully');
+});
 
-export const getTopBuyersController = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { tokenMint } = req.params;
-    const limit = parseInt(req.query.limit as string) || 20;
-    
-    const buyers = await getTopBuyers(tokenMint, limit);
-    
-    res.status(200).json({
-      success: true,
-      message: 'Top buyers retrieved successfully',
-      data: {
-        tokenMint,
-        count: buyers.length,
-        buyers
-      }
-    });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: 'Failed to get top buyers',
-      error: error.message
-    });
-  }
-};
+export const getTopBuyersController = asyncHandler(async (req: Request, res: Response) => {
+  const { tokenMint } = req.params;
+  const limit = parseInt(req.query.limit as string) || 20;
+  
+  const buyers = await getTopBuyers(tokenMint, limit);
+  
+  res.sendSuccess({
+    tokenMint,
+    count: buyers.length,
+    buyers
+  }, 'Top buyers retrieved successfully');
+});
 
-export const getTopSellersController = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { tokenMint } = req.params;
-    const limit = parseInt(req.query.limit as string) || 20;
-    
-    const sellers = await getTopSellers(tokenMint, limit);
-    
-    res.status(200).json({
-      success: true,
-      message: 'Top sellers retrieved successfully',
-      data: {
-        tokenMint,
-        count: sellers.length,
-        sellers
-      }
-    });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: 'Failed to get top sellers',
-      error: error.message
-    });
-  }
-};
+export const getTopSellersController = asyncHandler(async (req: Request, res: Response) => {
+  const { tokenMint } = req.params;
+  const limit = parseInt(req.query.limit as string) || 20;
+  
+  const sellers = await getTopSellers(tokenMint, limit);
+  
+  res.sendSuccess({
+    tokenMint,
+    count: sellers.length,
+    sellers
+  }, 'Top sellers retrieved successfully');
+});

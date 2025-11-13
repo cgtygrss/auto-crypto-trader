@@ -1,13 +1,5 @@
-import express from 'express';
+import { Router } from 'express';
 import { authenticate, authorize } from '../middlewares/authentication';
-import {
-  validateUserRegistration,
-  validateUserUpdate,
-  validateUserId,
-  validateUserQuery,
-  validatePasswordChange
-} from '../middlewares/validationHandler';
-
 import {
   getAllUsersController,
   createUserController,
@@ -22,23 +14,23 @@ import {
   updateUserRoleController
 } from '../controllers/userController';
 
-const router = express.Router();
+const router = Router();
 
-// Public/General routes
+// IMPORTANT: Define specific routes BEFORE parameterized routes
 router.get('/me', authenticate, getCurrentUserController);
 router.get('/stats', authenticate, authorize('admin'), getUserStatsController);
 router.get('/search', authenticate, authorize('admin'), searchUsersController);
 
-// CRUD routes
-router.get('/', authenticate, authorize('admin'), validateUserQuery, getAllUsersController);
-router.post('/', authenticate, authorize('admin'), validateUserRegistration, createUserController);
-router.get('/:id', authenticate, validateUserId, getUserByIdController);
-router.patch('/:id', authenticate, validateUserId, validateUserUpdate, updateUserController);
-router.delete('/:id', authenticate, authorize('admin'), validateUserId, deleteUserController);
+// General routes with query parameters
+router.get('/', authenticate, authorize('admin'), getAllUsersController);
+router.post('/', authenticate, authorize('admin'), createUserController);
 
-// Special operations
-router.patch('/:id/password', authenticate, validateUserId, validatePasswordChange, changePasswordController);
-router.patch('/:id/status', authenticate, authorize('admin'), validateUserId, toggleUserStatusController);
-router.patch('/:id/role', authenticate, authorize('admin'), validateUserId, updateUserRoleController);
+// Parameterized routes LAST
+router.get('/:id', authenticate, getUserByIdController);
+router.patch('/:id', authenticate, updateUserController);
+router.delete('/:id', authenticate, authorize('admin'), deleteUserController);
+router.patch('/:id/password', authenticate, changePasswordController);
+router.patch('/:id/status', authenticate, authorize('admin'), toggleUserStatusController);
+router.patch('/:id/role', authenticate, authorize('admin'), updateUserRoleController);
 
 export default router;

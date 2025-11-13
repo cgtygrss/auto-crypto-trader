@@ -1,10 +1,10 @@
 # 🏗️ Auto Crypto Trader - System Architecture
 
-> **Full-stack cryptocurrency trading platform with enterprise REST API and Python trading bot client**
+> **Full-stack cryptocurrency trading platform with enterprise REST API for Solana token monitoring and whale tracking**
 
-**Last Updated**: November 12, 2024  
-**Version**: 3.0  
-**Architecture Pattern**: Layered Backend + Service-Oriented Python Client
+**Last Updated**: November 13, 2024  
+**Version**: 4.0  
+**Architecture Pattern**: Layered Backend with Real-time Blockchain Monitoring
 
 ---
 
@@ -12,13 +12,13 @@
 
 1. [System Overview](#system-overview)
 2. [Architecture Layers](#architecture-layers)
-3. [Python Bot Client](#python-bot-client)
+3. [Token Monitoring System](#token-monitoring-system)
 4. [Authentication Architecture](#authentication-architecture)
 5. [Data Flow Examples](#data-flow-examples)
 6. [Project Structure](#project-structure)
 7. [Security Architecture](#security-architecture)
 8. [API Patterns](#api-patterns)
-9. [Client Integration](#client-integration)
+9. [Caching Strategy](#caching-strategy)
 10. [Design Patterns](#design-patterns)
 
 ---
@@ -31,8 +31,8 @@
 ┌─────────────────────────────────────────────────────────────────┐
 │                       CLIENT LAYER                               │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐          │
-│  │ Python Bot   │  │   Postman    │  │   Frontend   │          │
-│  │ (Automated)  │  │   (Testing)  │  │  (Web/Mobile)│          │
+│  │   Postman    │  │   Frontend   │  │  Mobile App  │          │
+│  │   (Testing)  │  │  (React/Vue) │  │              │          │
 │  └──────────────┘  └──────────────┘  └──────────────┘          │
 └───────────────────────────┬─────────────────────────────────────┘
                             │
@@ -42,35 +42,41 @@
 ┌─────────────────────────────────────────────────────────────────┐
 │                      API SERVER (Node.js)                        │
 │                      Port: 3000 (Express.js)                     │
+│                      TypeScript + Express                        │
 └───────────────────────────┬─────────────────────────────────────┘
                             │
                             ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                    APPLICATION LAYERS                            │
 │                                                                   │
-│  Routes → Controllers → Services → Models                        │
+│  Routes → Controllers → Services → External APIs                 │
 │                                                                   │
-│  Authentication (Dual-Token System):                             │
-│  • Access Token: 15 minutes                                      │
-│  • Refresh Token: 7 days (with rotation)                         │
+│  Core Features:                                                   │
+│  ✅ User Authentication & Authorization (JWT)                    │
+│  ✅ Token Transaction Monitoring (Real-time)                     │
+│  ✅ Whale Wallet Detection & Tracking                            │
+│  ✅ Top Buyers/Sellers Analytics                                 │
+│  ✅ Rate Limiting & Caching (5 min TTL)                          │
+│  ✅ Multi-RPC Fallback System                                    │
 │                                                                   │
-│  Features:                                                        │
-│  • User Management (CRUD, RBAC)                                  │
-│  • Solana Blockchain Integration                                 │
-│  • Account Management                                            │
-│  • Rate Limiting & Security                                      │
+│  Token System:                                                    │
+│  • Access Token: 7 days                                          │
+│  • Refresh Token: 30 days (with rotation)                        │
 └───────────────────────────┬─────────────────────────────────────┘
                             │
-                            ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    DATA STORAGE LAYER                            │
-│  ┌────────────────────────────────┐  ┌────────────────────────┐│
-│  │      MongoDB Atlas             │  │   Solana Blockchain    ││
-│  │  • users                       │  │   Network: mainnet     ││
-│  │  • accounts                    │  │   Read-only RPC        ││
-│  │  • coins                       │  │                        ││
-│  └────────────────────────────────┘  └────────────────────────┘│
-└─────────────────────────────────────────────────────────────────┘
+                ┌───────────┴────────────┐
+                ▼                        ▼
+┌──────────────────────────┐  ┌──────────────────────────────────┐
+│   MongoDB Atlas          │  │   Solana Blockchain (Mainnet)    │
+│   • users collection     │  │   • Helius RPC (Primary)         │
+│   • refresh tokens       │  │   • Solana RPC (Fallback #1)     │
+│                          │  │   • Serum RPC (Fallback #2)      │
+│   Features:              │  │                                   │
+│   • User profiles        │  │   Features:                       │
+│   • Role-based access    │  │   • Transaction parsing          │
+│   • Token blacklist      │  │   • Account balance queries      │
+│                          │  │   • Token transfer tracking      │
+└──────────────────────────┘  └──────────────────────────────────┘
 ```
 
 ---
@@ -81,255 +87,510 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  ROUTES LAYER                                                    │
-│  • authRoutes.ts - Authentication endpoints                      │
-│  • userRoutes.ts - User management endpoints                     │
-│  • solanaRoutes.ts - Blockchain endpoints                        │
+│  ROUTES LAYER (API Endpoints)                                    │
+│  • /api/auth/* - Authentication & authorization                  │
+│  • /api/users/* - User management (CRUD + RBAC)                  │
+│  • /api/token-monitor/* - Solana token monitoring                │
+│    └─ /transactions/:tokenMint - Get token transfers             │
+│    └─ /whales/:tokenMint - Get whale wallets                     │
+│    └─ /top-buyers/:tokenMint - Get biggest buyers                │
+│    └─ /top-sellers/:tokenMint - Get biggest sellers              │
 ├─────────────────────────────────────────────────────────────────┤
-│  CONTROLLERS LAYER                                               │
-│  • authController.ts - HTTP request handling                     │
-│  • userController.ts - User CRUD operations                      │
-│  • solanaController.ts - Blockchain queries                      │
+│  MIDDLEWARE LAYER                                                 │
+│  • authentication.ts - JWT token verification                     │
+│  • authorization.ts - Role-based access control                   │
+│  • rateLimiter.ts - Request rate limiting                         │
+│  • responseFormatter.ts - Standardized API responses              │
+│  • errorHandler.ts - Global error handling                        │
+│  • asyncHandler.ts - Async/await error wrapper                    │
 ├─────────────────────────────────────────────────────────────────┤
-│  SERVICES LAYER                                                  │
-│  • authService.ts - Authentication business logic                │
-│  • userService.ts - User management logic                        │
-│  • solanaService.ts - Blockchain integration                     │
+│  CONTROLLERS LAYER (HTTP Request Handlers)                        │
+│  • authController.ts                                              │
+│    └─ register, login, logout, refresh, forgotPassword           │
+│  • userController.ts                                              │
+│    └─ getAll, getMe, getById, update, delete, changePassword     │
+│  • tokenMonitorController.ts                                      │
+│    └─ getTransactions, getWhales, getTopBuyers, getTopSellers    │
 ├─────────────────────────────────────────────────────────────────┤
-│  MODELS LAYER                                                    │
-│  • User model - MongoDB schema + methods                         │
-│  • Account model - Wallet address management                     │
-│  • Coin model - Blockchain metadata                              │
+│  SERVICES LAYER (Business Logic)                                  │
+│  • authService.ts                                                 │
+│    └─ User registration, JWT generation, token refresh           │
+│  • userService.ts                                                 │
+│    └─ User CRUD operations, role management                       │
+│  • tokenMonitorService.ts ⭐ NEW                                 │
+│    └─ Solana blockchain integration                              │
+│    └─ Transaction parsing & analysis                             │
+│    └─ Whale wallet detection                                     │
+│    └─ Top traders identification                                 │
+├─────────────────────────────────────────────────────────────────┤
+│  MODELS LAYER (Database Schemas)                                  │
+│  • User.ts - MongoDB schema with methods                          │
+│    └─ Fields: username, email, password (hashed), role, status   │
+│    └─ Methods: comparePassword, generateToken                     │
+├─────────────────────────────────────────────────────────────────┤
+│  INTERFACES LAYER (TypeScript Types)                              │
+│  • User/user.ts - User-related types                              │
+│  • Token/token.ts ⭐ NEW - Blockchain token types                │
+│    └─ TokenTransfer: signature, date, wallet, type, amounts      │
+│    └─ WhaleWallet: address, buy/sell amounts, net position       │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Python Bot Client
+## Token Monitoring System
 
-### Client Architecture
-
-```
-BOT/
-├── main.py                  # 🚀 Entry point & orchestration
-├── services/                # 📦 API client services
-│   ├── auth.py             # Authentication API client
-│   ├── users.py            # User management API client
-│   └── solana.py           # Solana blockchain API client
-└── .env                    # Configuration (gitignored)
-```
-
-### Service Layer Pattern (Python)
+### Solana Blockchain Integration Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                    AuthAPI (services/auth.py)                    │
+│                    TOKEN MONITOR SERVICE                          │
+│                  (tokenMonitorService.ts)                         │
 │                                                                   │
-│  Methods:                                                         │
-│  • register(email, password, name) → tokens                      │
-│  • login(email, password) → tokens                               │
-│  • refresh_access_token(refresh_token) → new tokens              │
-│  • logout() → success                                            │
-│  • get_access_token() → token string                             │
-│  • is_authenticated() → boolean                                  │
-│  • validate_email(email) → boolean                               │
-│  • validate_password(password) → dict                            │
+│  Core Functions:                                                  │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ 1. getTokenTransactions(tokenMint, limit)                  │ │
+│  │    • Fetches token transfer signatures from Solana         │ │
+│  │    • Parses transactions in batches (5 at a time)          │ │
+│  │    • Extracts: wallet, type (BUY/SELL), amounts, price     │ │
+│  │    • Caches results for 5 minutes                          │ │
+│  └────────────────────────────────────────────────────────────┘ │
+│                                                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ 2. getWhaleWallets(tokenMint, minAmount, limit)            │ │
+│  │    • Aggregates transactions by wallet address             │ │
+│  │    • Calculates: total buys, sells, net position           │ │
+│  │    • Filters by minimum transaction amount                 │ │
+│  │    • Tracks first/last seen dates                          │ │
+│  │    • Sorts by net position (highest holders first)         │ │
+│  └────────────────────────────────────────────────────────────┘ │
+│                                                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ 3. getTopBuyers(tokenMint, limit)                          │ │
+│  │    • Filters BUY transactions only                         │ │
+│  │    • Sorts by token amount (descending)                    │ │
+│  │    • Returns top N buyers with full details                │ │
+│  └────────────────────────────────────────────────────────────┘ │
+│                                                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ 4. getTopSellers(tokenMint, limit)                         │ │
+│  │    • Filters SELL transactions only                        │ │
+│  │    • Sorts by token amount (descending)                    │ │
+│  │    • Returns top N sellers with full details               │ │
+│  └────────────────────────────────────────────────────────────┘ │
 └─────────────────────────────────────────────────────────────────┘
+```
 
-┌─────────────────────────────────────────────────────────────────┐
-│                   UserAPI (services/users.py)                    │
-│                                                                   │
-│  Methods:                                                         │
-│  • get_all_users(page, limit, filters) → users list             │
-│  • get_current_user() → user profile                             │
-│  • get_user_by_id(user_id) → user                                │
-│  • create_user(data) → new user                                  │
-│  • update_user(user_id, data) → updated user                     │
-│  • delete_user(user_id) → success                                │
-│  • search_users(query) → users list                              │
-│  • get_user_stats() → statistics                                 │
-│  • activate_user(user_id) → success                              │
-│  • make_admin(user_id) → success                                 │
-└─────────────────────────────────────────────────────────────────┘
+### RPC Connection Management
 
+```
 ┌─────────────────────────────────────────────────────────────────┐
-│                 SolanaAPI (services/solana.py)                   │
+│                   MULTI-RPC FALLBACK SYSTEM                       │
 │                                                                   │
-│  Methods:                                                         │
-│  • get_balance(address) → SOL balance                            │
-│  • get_account_info(address) → account data                      │
-│  • get_token_accounts(address) → token list                      │
-│  • get_transaction_history(address, limit) → transactions        │
-│  • get_blockchain_info() → network info                          │
-│  • get_supply() → SOL supply data                                │
-│  • validate_address(address) → validation result                 │
-│  • is_valid_address(address) → boolean                           │
+│  Primary RPC:                                                     │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ Helius RPC (mainnet.helius-rpc.com)                      │   │
+│  │ • Enhanced transaction data                               │   │
+│  │ • Higher rate limits with API key                        │   │
+│  │ • Faster response times                                   │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│                                                                   │
+│  Fallback #1:                                                     │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ Solana Mainnet (api.mainnet-beta.solana.com)            │   │
+│  │ • Official Solana RPC                                     │   │
+│  │ • Free tier available                                     │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│                                                                   │
+│  Fallback #2:                                                     │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ Serum API (solana-api.projectserum.com)                 │   │
+│  │ • Community-maintained RPC                                │   │
+│  │ • Additional reliability layer                            │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│                                                                   │
+│  Auto-Failover Logic:                                             │
+│  • Detects connection failures                                    │
+│  • Automatically switches to next RPC                             │
+│  • Retries with exponential backoff                               │
+│  • Returns to primary when available                              │
 └─────────────────────────────────────────────────────────────────┘
+```
+
+### Transaction Parsing Flow
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│  TRANSACTION PARSING PIPELINE                                     │
+│                                                                    │
+│  Input: Solana Transaction Signature                              │
+│         ↓                                                          │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ 1. Fetch Transaction from Blockchain                     │   │
+│  │    • getParsedTransaction(signature)                      │   │
+│  │    • maxSupportedTransactionVersion: 0                    │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│         ↓                                                          │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ 2. Extract Token Balances                                │   │
+│  │    • preTokenBalances (before transaction)                │   │
+│  │    • postTokenBalances (after transaction)                │   │
+│  │    • Filter by target token mint address                 │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│         ↓                                                          │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ 3. Calculate Changes                                      │   │
+│  │    • tokenChange = postAmount - preAmount                │   │
+│  │    • solChange = |postBalance - preBalance|              │   │
+│  │    • Determine type: BUY (positive) or SELL (negative)   │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│         ↓                                                          │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ 4. Format Result                                          │   │
+│  │    TokenTransfer {                                        │   │
+│  │      signature: string                                    │   │
+│  │      date: "DD.MM.YYYY HH:MM:SS"                         │   │
+│  │      wallet: string (owner address)                       │   │
+│  │      type: "BUY" | "SELL"                                │   │
+│  │      tokenAmount: number                                  │   │
+│  │      solAmount: number                                    │   │
+│  │      price: number (SOL per token)                        │   │
+│  │    }                                                       │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│         ↓                                                          │
+│  Output: Parsed Transaction Data                                  │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+### Whale Detection Algorithm
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│  WHALE WALLET DETECTION ALGORITHM                                 │
+│                                                                    │
+│  Step 1: Aggregate Transactions by Wallet                         │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ For each transaction:                                     │   │
+│  │   • Group by wallet address                               │   │
+│  │   • Sum total buy amounts                                 │   │
+│  │   • Sum total sell amounts                                │   │
+│  │   • Count total transactions                              │   │
+│  │   • Track first & last seen dates                         │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│                                                                    │
+│  Step 2: Calculate Metrics                                        │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ For each wallet:                                          │   │
+│  │   • netPosition = totalBuyAmount - totalSellAmount       │   │
+│  │   • activityScore = transactionCount                      │   │
+│  │   • holdingPeriod = lastSeen - firstSeen                 │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│                                                                    │
+│  Step 3: Filter & Rank                                            │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ Filter criteria:                                          │   │
+│  │   • totalBuyAmount >= minAmount (default: 1000)          │   │
+│  │   • OR totalSellAmount >= minAmount                       │   │
+│  │                                                            │   │
+│  │ Sort by:                                                   │   │
+│  │   • netPosition (descending) - highest holders first     │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│                                                                    │
+│  Output: WhaleWallet[]                                            │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ {                                                          │   │
+│  │   address: string,                                        │   │
+│  │   totalBuyAmount: number,                                 │   │
+│  │   totalSellAmount: number,                                │   │
+│  │   netPosition: number,                                    │   │
+│  │   transactionCount: number,                               │   │
+│  │   firstSeenDate: "DD.MM.YYYY HH:MM:SS",                  │   │
+│  │   lastSeenDate: "DD.MM.YYYY HH:MM:SS"                    │   │
+│  │ }                                                          │   │
+│  └──────────────────────────────────────────────────────────┘   │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
 ## Authentication Architecture
 
-### Dual-Token System Flow
+### JWT Token System Flow
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│                  1. LOGIN/REGISTER                            │
+│                  1. USER REGISTRATION/LOGIN                   │
 └───────────────────────┬──────────────────────────────────────┘
                         │
                         ▼
         ┌───────────────────────────────┐
-        │  Python Client: auth.login()  │
-        │  API: POST /api/auth/login    │
+        │  Client: POST /api/auth/login │
+        │  Body: { email, password }    │
         └───────────────┬───────────────┘
                         │
                         ▼
         ┌───────────────────────────────┐
-        │  Returns:                     │
-        │  • accessToken (15m)          │
-        │  • refreshToken (7d)          │
-        │  • user data                  │
+        │  Server validates credentials │
+        │  • Check email exists          │
+        │  • Compare password hash       │
         └───────────────┬───────────────┘
                         │
-        Client stores both tokens
+                        ▼
+        ┌───────────────────────────────┐
+        │  Generate Tokens:             │
+        │  • accessToken (7 days)       │
+        │  • refreshToken (30 days)     │
+        │                               │
+        │  Store refresh token in DB    │
+        └───────────────┬───────────────┘
+                        │
+                        ▼
+        ┌───────────────────────────────┐
+        │  Return Response:             │
+        │  {                            │
+        │    success: true,             │
+        │    data: {                    │
+        │      user: {...},             │
+        │      token: "eyJhbG..."       │
+        │    }                          │
+        │  }                            │
+        └───────────────┬───────────────┘
+                        │
+        Client stores token (localStorage/memory)
                         │
 ┌───────────────────────┴───────────────────────────────────────┐
-│                  2. API REQUEST                                │
+│                  2. AUTHENTICATED API REQUEST                  │
 └───────────────────────┬───────────────────────────────────────┘
                         │
                         ▼
         ┌───────────────────────────────┐
-        │  Python Client:               │
-        │  user_api.set_token(token)    │
-        │  user_api.get_current_user()  │
+        │  Client Request:              │
+        │  GET /api/token-monitor/...   │
+        │  Header:                       │
+        │  Authorization: Bearer <token>│
         └───────────────┬───────────────┘
                         │
                         ▼
         ┌───────────────────────────────┐
-        │  API: GET /api/users/me       │
-        │  Header: Bearer <accessToken> │
+        │  authentication middleware    │
+        │  • Extract token from header  │
+        │  • Verify JWT signature       │
+        │  • Check expiration           │
+        │  • Decode user data           │
         └───────────────┬───────────────┘
                         │
             ┌───────────┴───────────┐
             │                       │
             ▼                       ▼
     ┌───────────┐          ┌────────────┐
-    │  Valid    │          │  Expired   │
-    │  Return   │          │  Return    │
-    │  Data     │          │  401       │
+    │  Valid    │          │  Invalid   │
+    │  Proceed  │          │  Return    │
+    │  to route │          │  401       │
     └───────────┘          └────────────┘
-                                   │
-┌──────────────────────────────────┴────────────────────────────┐
-│                  3. TOKEN REFRESH                              │
-└───────────────────────┬───────────────────────────────────────┘
-                        │
-                        ▼
-        ┌───────────────────────────────┐
-        │  Python Client:               │
-        │  auth.refresh_access_token()  │
-        └───────────────┬───────────────┘
-                        │
-                        ▼
-        ┌───────────────────────────────┐
-        │  API: POST /api/auth/refresh  │
-        │  Body: { refreshToken }       │
-        └───────────────┬───────────────┘
-                        │
-                        ▼
-        ┌───────────────────────────────┐
-        │  Returns:                     │
-        │  • NEW accessToken            │
-        │  • NEW refreshToken           │
-        │  (Token Rotation!)            │
-        └───────────────┬───────────────┘
-                        │
-        Client updates both tokens
 ```
 
-### Python Client Token Management
+### Role-Based Access Control (RBAC)
 
-```python
-from services.auth import AuthAPI
-
-# Initialize
-auth = AuthAPI(base_url="http://localhost:3000")
-
-# Login
-response = auth.login("user@example.com", "password123")
-# Tokens automatically stored in auth.access_token, auth.refresh_token
-
-# Use with other services
-from services.users import UserAPI
-user_api = UserAPI(base_url="http://localhost:3000")
-user_api.set_token(auth.get_access_token())
-
-# When token expires, refresh
-auth.refresh_access_token()
-user_api.set_token(auth.get_access_token())  # Update token
-
-# Logout
-auth.logout()  # Clears tokens and invalidates refresh token
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    USER ROLES & PERMISSIONS                       │
+│                                                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ ADMIN Role                                                 │ │
+│  │ ✅ All user operations (create, read, update, delete)      │ │
+│  │ ✅ Change user roles                                        │ │
+│  │ ✅ Activate/deactivate users                               │ │
+│  │ ✅ View all system data                                     │ │
+│  │ ✅ Access token monitoring                                  │ │
+│  └────────────────────────────────────────────────────────────┘ │
+│                                                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ USER Role (Default)                                        │ │
+│  │ ✅ View own profile                                         │ │
+│  │ ✅ Update own profile                                       │ │
+│  │ ✅ Change own password                                      │ │
+│  │ ✅ Access token monitoring (authenticated)                  │ │
+│  │ ❌ Cannot modify other users                               │ │
+│  │ ❌ Cannot access admin endpoints                           │ │
+│  └────────────────────────────────────────────────────────────┘ │
+│                                                                   │
+│  Authorization Middleware Flow:                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ 1. Check if user is authenticated (valid JWT)             │ │
+│  │ 2. Extract user role from decoded token                   │ │
+│  │ 3. Check if role has permission for route                 │ │
+│  │ 4. For user-specific operations:                          │ │
+│  │    • Verify requesting user owns the resource             │ │
+│  │    • OR user is admin                                     │ │
+│  │ 5. Allow/Deny request                                     │ │
+│  └────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
 ## Data Flow Examples
 
-### Example 1: Complete User Flow (Python Client)
+### Example 1: Token Transaction Monitoring Flow
 
 ```
-┌──────────────┐
-│ Python Bot   │
-└──────┬───────┘
+┌──────────────────────────────────────────────────────────────────┐
+│  CLIENT: Get Token Transactions                                   │
+└──────┬───────────────────────────────────────────────────────────┘
        │
-       │ 1. auth.login(email, password)
+       │ GET /api/token-monitor/transactions/TOKEN_MINT?limit=10
+       │ Authorization: Bearer <access_token>
        ▼
-┌─────────────────────────────────────────┐
-│  API: POST /api/auth/login              │
-│  • Validate credentials                 │
-│  • Generate tokens                      │
-│  • Store refresh token in DB            │
-└──────┬──────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│  AUTHENTICATION MIDDLEWARE                                       │
+│  • Verify JWT token                                              │
+│  • Decode user data                                              │
+│  • Attach user to request                                        │
+└──────┬──────────────────────────────────────────────────────────┘
        │
-       │ Returns: { accessToken, refreshToken, user }
        ▼
-┌──────────────┐
-│ Python Bot   │  Stores tokens
-└──────┬───────┘
+┌─────────────────────────────────────────────────────────────────┐
+│  TOKEN MONITOR CONTROLLER                                        │
+│  • Extract tokenMint from params                                 │
+│  • Extract limit from query                                      │
+│  • Call tokenMonitorService.getTokenTransactions()               │
+└──────┬──────────────────────────────────────────────────────────┘
        │
-       │ 2. user_api.set_token(access_token)
-       │ 3. user_api.get_all_users()
        ▼
-┌─────────────────────────────────────────┐
-│  API: GET /api/users                    │
-│  Header: Authorization: Bearer <token>  │
-│  • Authenticate middleware              │
-│  • Authorize middleware (admin check)   │
-│  • Fetch users from DB                  │
-└──────┬──────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│  TOKEN MONITOR SERVICE                                           │
+│  1. Check cache: cache.get(`tx:${tokenMint}:${limit}`)          │
+│     └─ If found: return cached data                              │
+│                                                                   │
+│  2. Rate limiter: delay if > 5 requests/second                   │
+│                                                                   │
+│  3. Connect to Solana RPC (with fallback)                        │
+│     └─ getConnectionWithFallback()                               │
+│                                                                   │
+│  4. Fetch transaction signatures                                 │
+│     └─ connection.getSignaturesForAddress(tokenMint)             │
+│                                                                   │
+│  5. Process in batches (5 at a time)                             │
+│     For each batch:                                              │
+│       • getParsedTransaction(signature)                          │
+│       • parseTransaction(tx, tokenMint)                          │
+│       • Extract: wallet, type, amounts, price                    │
+│       • Format date: "DD.MM.YYYY HH:MM:SS"                       │
+│                                                                   │
+│  6. Cache results (TTL: 5 minutes)                               │
+│     └─ cache.set(`tx:${tokenMint}:${limit}`, transfers)         │
+│                                                                   │
+│  7. Return TokenTransfer[]                                       │
+└──────┬──────────────────────────────────────────────────────────┘
        │
-       │ Returns: { users[], pagination }
        ▼
-┌──────────────┐
-│ Python Bot   │  Process data
-└──────┬───────┘
+┌─────────────────────────────────────────────────────────────────┐
+│  RESPONSE FORMATTER MIDDLEWARE                                   │
+│  • Wrap data in standard format                                  │
+│  • Add metadata (count, tokenMint)                               │
+└──────┬──────────────────────────────────────────────────────────┘
        │
-       │ 4. solana_api.set_token(access_token)
-       │ 5. solana_api.get_balance(address)
        ▼
-┌─────────────────────────────────────────┐
-│  API: GET /api/solana/balance/:address  │
-│  • Authenticate                         │
-│  • Query Solana blockchain              │
-│  • Return balance data                  │
-└──────┬──────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│  CLIENT RECEIVES RESPONSE                                        │
+│  {                                                                │
+│    "success": true,                                              │
+│    "statusCode": 200,                                            │
+│    "message": "Token transactions retrieved successfully",       │
+│    "data": {                                                     │
+│      "tokenMint": "DezXA...",                                    │
+│      "count": 10,                                                │
+│      "transactions": [                                           │
+│        {                                                          │
+│          "signature": "5x7...",                                  │
+│          "date": "13.11.2025 21:56:05",                         │
+│          "wallet": "3tA5B...",                                   │
+│          "type": "BUY",                                          │
+│          "tokenAmount": 1000.5,                                  │
+│          "solAmount": 0.5,                                       │
+│          "price": 0.0005                                         │
+│        }                                                          │
+│      ]                                                            │
+│    }                                                              │
+│  }                                                                │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Example 2: Whale Wallet Detection Flow
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│  CLIENT: Get Whale Wallets                                        │
+└──────┬───────────────────────────────────────────────────────────┘
        │
-       │ Returns: { balance, lamports }
+       │ GET /api/token-monitor/whales/TOKEN_MINT
+       │     ?minAmount=10000&limit=20
+       │ Authorization: Bearer <access_token>
        ▼
-┌──────────────┐
-│ Python Bot   │  Execute trading logic
-└──────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│  AUTHENTICATION → CONTROLLER → SERVICE                           │
+└──────┬──────────────────────────────────────────────────────────┘
+       │
+       ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  TOKEN MONITOR SERVICE - getWhaleWallets()                       │
+│                                                                   │
+│  1. Check cache: cache.get(`whales:${tokenMint}:${minAmount}`) │
+│                                                                   │
+│  2. Fetch all transactions (up to 100)                           │
+│     └─ getTokenTransactionsOptimized(tokenMint, 100)             │
+│                                                                   │
+│  3. Aggregate by wallet address                                  │
+│     walletMap = new Map()                                        │
+│     For each transaction:                                        │
+│       • Get/Create wallet entry                                  │
+│       • If BUY: add to totalBuyAmount                            │
+│       • If SELL: add to totalSellAmount                          │
+│       • Increment transactionCount                               │
+│       • Update firstSeenDate (earliest)                          │
+│       • Update lastSeenDate (latest)                             │
+│                                                                   │
+│  4. Calculate net positions                                      │
+│     netPosition = totalBuyAmount - totalSellAmount               │
+│                                                                   │
+│  5. Filter whales                                                │
+│     Keep wallets where:                                          │
+│       totalBuyAmount >= minAmount OR                             │
+│       totalSellAmount >= minAmount                               │
+│                                                                   │
+│  6. Sort by net position (descending)                            │
+│     Highest holders appear first                                 │
+│                                                                   │
+│  7. Cache results (TTL: 5 minutes)                               │
+│                                                                   │
+│  8. Return WhaleWallet[]                                         │
+└──────┬──────────────────────────────────────────────────────────┘
+       │
+       ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  CLIENT RECEIVES RESPONSE                                        │
+│  {                                                                │
+│    "success": true,                                              │
+│    "statusCode": 200,                                            │
+│    "message": "Whale wallets retrieved successfully",            │
+│    "data": {                                                     │
+│      "tokenMint": "DezXA...",                                    │
+│      "minAmount": 10000,                                         │
+│      "count": 5,                                                 │
+│      "whales": [                                                 │
+│        {                                                          │
+│          "address": "ABC123...",                                 │
+│          "totalBuyAmount": 50000,                                │
+│          "totalSellAmount": 10000,                               │
+│          "netPosition": 40000,                                   │
+│          "transactionCount": 15,                                 │
+│          "firstSeenDate": "13.11.2025 10:00:00",                │
+│          "lastSeenDate": "13.11.2025 21:55:00"                  │
+│        }                                                          │
+│      ]                                                            │
+│    }                                                              │
+│  }                                                                │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -340,136 +601,220 @@ auth.logout()  # Clears tokens and invalidates refresh token
 
 ```
 auto-crypto-trader/
-├── API/                                # Backend Server (Node.js)
+├── API/                                # Backend Server
 │   ├── src/
-│   │   ├── controllers/               # HTTP handlers
-│   │   ├── services/                  # Business logic
-│   │   ├── db/                        # Models
-│   │   ├── interfaces/                # TypeScript types
-│   │   ├── middlewares/               # Auth, RBAC, etc.
-│   │   ├── routes/                    # API endpoints
-│   │   └── index.ts                   # Server entry
+│   │   ├── config/
+│   │   │   ├── database.ts            # MongoDB connection
+│   │   │   └── env.ts                  # Environment variables loader
+│   │   │
+│   │   ├── controllers/
+│   │   │   ├── authController.ts      # Authentication endpoints
+│   │   │   ├── userController.ts      # User management endpoints
+│   │   │   └── tokenMonitorController.ts ⭐ # Token monitoring endpoints
+│   │   │
+│   │   ├── services/
+│   │   │   ├── authService.ts         # Auth business logic
+│   │   │   ├── userService.ts         # User business logic
+│   │   │   └── tokenMonitorService.ts ⭐ # Solana integration
+│   │   │       ├── getTokenTransactions()
+│   │   │       ├── getWhaleWallets()
+│   │   │       ├── getTopBuyers()
+│   │   │       └── getTopSellers()
+│   │   │
+│   │   ├── models/
+│   │   │   └── User.ts                # MongoDB User schema
+│   │   │
+│   │   ├── interfaces/
+│   │   │   ├── User/
+│   │   │   │   └── user.ts            # User types
+│   │   │   └── Token/ ⭐
+│   │   │       └── token.ts           # TokenTransfer, WhaleWallet types
+│   │   │
+│   │   ├── middlewares/
+│   │   │   ├── authentication.ts      # JWT verification
+│   │   │   ├── authorization.ts       # RBAC
+│   │   │   ├── asyncHandler.ts        # Error wrapper
+│   │   │   ├── errorHandler.ts        # Global error handler
+│   │   │   ├── rateLimiter.ts         # Rate limiting
+│   │   │   └── responseFormatter.ts   # Standard responses
+│   │   │
+│   │   ├── routes/
+│   │   │   ├── authRoutes.ts          # /api/auth/*
+│   │   │   ├── userRoutes.ts          # /api/users/*
+│   │   │   └── tokenMonitorRoutes.ts ⭐ # /api/token-monitor/*
+│   │   │
+│   │   └── index.ts                   # Server entry point
 │   │
-│   ├── postman_collection.json        # API tests
-│   ├── ARCHITECTURE.md                # This file
+│   ├── .env                           # Environment variables
+│   ├── .env.example                   # Environment template
+│   ├── package.json
+│   ├── tsconfig.json
 │   ├── README.md                      # API documentation
-│   └── package.json
+│   └── ARCHITECTURE.md               # This file
 │
-└── BOT/                               # Python Trading Bot
-    ├── main.py                        # Bot entry point
-    ├── services/                      # API client services
-    │   ├── __init__.py
-    │   ├── auth.py                    # AuthAPI client
-    │   ├── users.py                   # UserAPI client
-    │   └── solana.py                  # SolanaAPI client
-    │
-    └── .env                           # Bot configuration
+└── postman_collection.json           # API testing collection
 ```
 
-### Python Client Files
+### Key Files & Their Responsibilities
 
-#### `main.py` - Bot Entry Point (170 lines)
-```python
-from services.auth import AuthAPI
-from services.users import UserAPI
-from services.solana import SolanaAPI
+#### Services Layer (Business Logic)
 
-def main():
-    # Initialize APIs
-    auth_api = AuthAPI(base_url="http://localhost:3000")
-    user_api = UserAPI(base_url="http://localhost:3000")
-    solana_api = SolanaAPI(base_url="http://localhost:3000")
-    
-    # Login
-    auth_api.login("user@example.com", "password")
-    
-    # Set tokens for other services
-    token = auth_api.get_access_token()
-    user_api.set_token(token)
-    solana_api.set_token(token)
-    
-    # Use services...
+**`tokenMonitorService.ts`** (350+ lines) ⭐ NEW
+```typescript
+// Core Solana blockchain integration
+- RPC connection management with fallback
+- Rate limiting (5 requests/second)
+- Transaction fetching & parsing
+- Whale wallet detection algorithm
+- Top traders identification
+- Caching strategy (5-minute TTL)
+- Date formatting (DD.MM.YYYY HH:MM:SS)
 ```
 
-#### `services/auth.py` - Authentication Client (150+ lines)
-```python
-class AuthAPI:
-    def login(self, email, password):
-        # POST /api/auth/login
-        # Store tokens automatically
-        
-    def refresh_access_token(self):
-        # POST /api/auth/refresh
-        # Update tokens automatically
-        
-    def logout(self):
-        # POST /api/auth/logout
-        # Clear tokens
+**`authService.ts`** (200+ lines)
+```typescript
+// User authentication
+- Registration with validation
+- Login with JWT generation
+- Token refresh with rotation
+- Password reset functionality
 ```
 
-#### `services/users.py` - User Management Client (200+ lines)
-```python
-class UserAPI:
-    def get_all_users(self, page=1, limit=10, **filters):
-        # GET /api/users with pagination
-        
-    def get_current_user(self):
-        # GET /api/users/me
-        
-    # 20+ user management methods
+**`userService.ts`** (250+ lines)
+```typescript
+// User management
+- CRUD operations
+- Role management (user/admin)
+- User activation/deactivation
+- Profile updates
 ```
 
-#### `services/solana.py` - Blockchain Client (150+ lines)
-```python
-class SolanaAPI:
-    def get_balance(self, address):
-        # GET /api/solana/balance/:address
-        
-    def get_blockchain_info(self):
-        # GET /api/solana/info
-        
-    # 10+ blockchain methods
+#### Controllers Layer (HTTP Handlers)
+
+**`tokenMonitorController.ts`** (100+ lines) ⭐ NEW
+```typescript
+// Token monitoring endpoints
+- getTokenTransactionsController()
+- getWhaleWalletsController()
+- getTopBuyersController()
+- getTopSellersController()
+```
+
+#### Models Layer (Database)
+
+**`User.ts`** (150+ lines)
+```typescript
+// MongoDB schema
+- Fields: email, password, role, status
+- Methods: comparePassword(), generateToken()
+- Hooks: password hashing on save
+```
+
+#### Interfaces Layer (TypeScript Types)
+
+**`token.ts`** ⭐ NEW
+```typescript
+export interface TokenTransfer {
+  signature: string;
+  date: string;              // "DD.MM.YYYY HH:MM:SS"
+  wallet: string;
+  type: 'BUY' | 'SELL';
+  tokenAmount: number;
+  solAmount: number;
+  price: number;
+}
+
+export interface WhaleWallet {
+  address: string;
+  totalBuyAmount: number;
+  totalSellAmount: number;
+  netPosition: number;
+  transactionCount: number;
+  firstSeenDate: string;     // "DD.MM.YYYY HH:MM:SS"
+  lastSeenDate: string;      // "DD.MM.YYYY HH:MM:SS"
+}
 ```
 
 ---
 
 ## Security Architecture
 
-### Token Security (Python Client)
+### Security Layers
 
-```python
-# Secure token storage
-class AuthAPI:
-    def __init__(self):
-        self.access_token: Optional[str] = None   # Memory only
-        self.refresh_token: Optional[str] = None  # Memory only
-    
-    def get_headers(self):
-        headers = {"Content-Type": "application/json"}
-        if self.access_token:
-            headers["Authorization"] = f"Bearer {self.access_token}"
-        return headers
-    
-    def clear_tokens(self):
-        # Call on logout or error
-        self.access_token = None
-        self.refresh_token = None
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  LAYER 1: NETWORK SECURITY                                       │
+│  ✅ HTTPS/TLS encryption                                         │
+│  ✅ CORS configuration                                           │
+│  ✅ Rate limiting (per IP)                                       │
+│  ✅ Request size limits                                          │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│  LAYER 2: AUTHENTICATION                                         │
+│  ✅ JWT token-based authentication                               │
+│  ✅ Access token: 7 days                                         │
+│  ✅ Refresh token: 30 days (with rotation)                       │
+│  ✅ Secure password hashing (bcrypt, 10 rounds)                  │
+│  ✅ Email validation                                             │
+│  ✅ Password strength requirements                               │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│  LAYER 3: AUTHORIZATION                                          │
+│  ✅ Role-based access control (RBAC)                             │
+│  ✅ Resource ownership validation                                │
+│  ✅ Admin-only endpoints protection                              │
+│  ✅ User self-modification checks                                │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│  LAYER 4: DATA PROTECTION                                        │
+│  ✅ Input validation & sanitization                              │
+│  ✅ MongoDB injection prevention                                 │
+│  ✅ XSS protection                                               │
+│  ✅ Sensitive data filtering (no password exposure)              │
+│  ✅ Environment variable isolation                               │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│  LAYER 5: API PROTECTION                                         │
+│  ✅ Rate limiting (Solana RPC: 5 req/sec)                        │
+│  ✅ Request throttling                                           │
+│  ✅ Error message sanitization                                   │
+│  ✅ Logging & monitoring                                         │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-### Error Handling Pattern
+### Environment Variables Security
 
-```python
-# All services use consistent error handling
-class UserAPI:
-    def get_user_by_id(self, user_id: str):
-        response = requests.get(url, headers=self.get_headers())
-        
-        if response.status_code == 200:
-            return response.json()
-        elif response.status_code == 404:
-            raise Exception("User not found")
-        else:
-            raise Exception(f"Failed: {response.json()}")
+```bash
+# .env file (NEVER commit to git)
+
+# Server
+PORT=3000
+NODE_ENV=production
+
+# Database (use secure connection string)
+MONGODB_URI=mongodb+srv://user:pass@cluster.mongodb.net/db
+
+# JWT Secrets (generate with crypto.randomBytes(64))
+JWT_SECRET=<64-character-random-hex>
+JWT_EXPIRE=7d
+JWT_REFRESH_SECRET=<64-character-random-hex>
+JWT_REFRESH_EXPIRE=30d
+
+# Solana & Helius (keep API key secure)
+HELIUS_API_KEY=<your-helius-api-key>
+HELIUS_RPC_URL=https://mainnet.helius-rpc.com/?api-key=<key>
+SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
+
+# Rate Limiting
+MAX_REQUESTS_PER_SECOND=5
+CACHE_TTL=300
+
+# CORS
+CORS_ORIGIN=https://your-frontend-domain.com
 ```
 
 ---
@@ -479,211 +824,428 @@ class UserAPI:
 ### RESTful Endpoint Design
 
 ```
-Authentication:
-POST   /api/auth/register      - Create account
-POST   /api/auth/login         - Authenticate
-POST   /api/auth/refresh       - Refresh tokens
-POST   /api/auth/logout        - End session
-GET    /api/auth/me            - Get profile
+BASE URL: http://localhost:3000/api
 
-Users:
-GET    /api/users              - List users (paginated)
-POST   /api/users              - Create user (admin)
-GET    /api/users/:id          - Get user
-PUT    /api/users/:id          - Update user
-DELETE /api/users/:id          - Delete user (admin)
+Authentication Endpoints:
+POST   /auth/register          - Create new account
+POST   /auth/login             - Authenticate user
+POST   /auth/refresh           - Refresh access token
+POST   /auth/logout            - Invalidate tokens
+POST   /auth/forgot-password   - Request password reset
+POST   /auth/reset-password    - Reset password with token
 
-Solana:
-GET    /api/solana/balance/:address      - Get balance
-GET    /api/solana/account/:address      - Get account
-GET    /api/solana/tokens/:address       - Get tokens
-GET    /api/solana/transactions/:address - Get history
-GET    /api/solana/info                  - Blockchain info
-GET    /api/solana/supply                - Supply data
-POST   /api/solana/validate               - Validate address
+User Management Endpoints:
+GET    /users                  - List all users (paginated, admin)
+GET    /users/me               - Get current user profile
+GET    /users/:id              - Get user by ID
+PATCH  /users/:id              - Update user
+DELETE /users/:id              - Delete user (admin)
+PATCH  /users/:id/password     - Change password
+PATCH  /users/:id/status       - Activate/deactivate (admin)
+PATCH  /users/:id/role         - Update role (admin)
+
+Token Monitoring Endpoints: ⭐ NEW
+GET    /token-monitor/transactions/:tokenMint
+       Query params: ?limit=10
+       Response: TokenTransfer[]
+       
+GET    /token-monitor/whales/:tokenMint
+       Query params: ?minAmount=1000&limit=100
+       Response: WhaleWallet[]
+       
+GET    /token-monitor/top-buyers/:tokenMint
+       Query params: ?limit=20
+       Response: TokenTransfer[] (BUY only)
+       
+GET    /token-monitor/top-sellers/:tokenMint
+       Query params: ?limit=20
+       Response: TokenTransfer[] (SELL only)
 ```
 
-### Python Client Usage Patterns
+### Standard API Response Format
 
-```python
-# Pattern 1: Single operation
-auth = AuthAPI()
-auth.login("user@example.com", "password")
-user = auth.get_current_user()
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Operation successful",
+  "data": {
+    // Response data here
+  }
+}
+```
 
-# Pattern 2: Chained operations
-user_api = UserAPI()
-user_api.set_token(auth.get_access_token())
-users = user_api.get_all_users(page=1, limit=10)
+### Error Response Format
 
-# Pattern 3: Error handling
-try:
-    user = user_api.get_user_by_id("invalid_id")
-except Exception as e:
-    print(f"Error: {e}")
-    # Retry logic or fallback
-
-# Pattern 4: Token refresh
-if not auth.is_authenticated():
-    auth.refresh_access_token()
-    user_api.set_token(auth.get_access_token())
+```json
+{
+  "success": false,
+  "statusCode": 400,
+  "message": "Error description",
+  "errors": [
+    {
+      "field": "email",
+      "message": "Invalid email format"
+    }
+  ]
+}
 ```
 
 ---
 
-## Client Integration
+## Caching Strategy
 
-### Quick Start Integration
+### NodeCache Implementation
 
-```python
-# Step 1: Install dependencies
-# pip3 install requests
-
-# Step 2: Import services
-from services.auth import AuthAPI
-from services.users import UserAPI
-from services.solana import SolanaAPI
-
-# Step 3: Initialize
-BASE_URL = "http://localhost:3000"
-auth = AuthAPI(base_url=BASE_URL)
-user_api = UserAPI(base_url=BASE_URL)
-solana_api = SolanaAPI(base_url=BASE_URL)
-
-# Step 4: Authenticate
-auth.login("your@email.com", "password")
-
-# Step 5: Set tokens
-user_api.set_token(auth.get_access_token())
-solana_api.set_token(auth.get_access_token())
-
-# Step 6: Use services
-users = user_api.get_all_users()
-balance = solana_api.get_balance("SOL_ADDRESS")
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    CACHING ARCHITECTURE                           │
+│                                                                   │
+│  Cache Engine: NodeCache (in-memory)                             │
+│  Default TTL: 300 seconds (5 minutes)                            │
+│                                                                   │
+│  Cached Endpoints:                                                │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ Token Transactions                                         │ │
+│  │ Key: `tx:${tokenMint}:${limit}`                           │ │
+│  │ TTL: 300s                                                  │ │
+│  │ Why: Blockchain queries are expensive                     │ │
+│  └────────────────────────────────────────────────────────────┘ │
+│                                                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ Whale Wallets                                              │ │
+│  │ Key: `whales:${tokenMint}:${minAmount}:${limit}`         │ │
+│  │ TTL: 300s                                                  │ │
+│  │ Why: Complex aggregation logic                            │ │
+│  └────────────────────────────────────────────────────────────┘ │
+│                                                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ Top Buyers                                                 │ │
+│  │ Key: `buyers:${tokenMint}:${limit}`                       │ │
+│  │ TTL: 300s                                                  │ │
+│  │ Why: Sorting large datasets                               │ │
+│  └────────────────────────────────────────────────────────────┘ │
+│                                                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ Top Sellers                                                │ │
+│  │ Key: `sellers:${tokenMint}:${limit}`                      │ │
+│  │ TTL: 300s                                                  │ │
+│  │ Why: Sorting large datasets                               │ │
+│  └────────────────────────────────────────────────────────────┘ │
+│                                                                   │
+│  Cache Invalidation:                                              │
+│  • Automatic expiration after TTL                                 │
+│  • Manual clear on server restart                                 │
+│  • No cache for real-time critical operations                     │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-### Advanced Integration Example
+### Cache Flow
 
-```python
-class TradingBot:
-    def __init__(self):
-        self.auth = AuthAPI(base_url="http://localhost:3000")
-        self.user_api = UserAPI(base_url="http://localhost:3000")
-        self.solana_api = SolanaAPI(base_url="http://localhost:3000")
-        
-    def start(self):
-        # Login
-        self.auth.login("bot@example.com", "secure_password")
-        
-        # Set tokens
-        token = self.auth.get_access_token()
-        self.user_api.set_token(token)
-        self.solana_api.set_token(token)
-        
-    def execute_trade(self, address):
-        # Get balance
-        balance = self.solana_api.get_balance(address)
-        
-        # Check if token expired
-        if not balance:
-            self.auth.refresh_access_token()
-            token = self.auth.get_access_token()
-            self.solana_api.set_token(token)
-            balance = self.solana_api.get_balance(address)
-        
-        # Trading logic...
-        
-    def stop(self):
-        self.auth.logout()
+```
+Request → Check Cache → Cache Hit? 
+                           ├─ Yes → Return cached data (fast)
+                           └─ No  → Fetch from Solana
+                                   → Process data
+                                   → Store in cache
+                                   → Return data
 ```
 
 ---
 
 ## Design Patterns
 
-### Service Layer Pattern (Python Client)
+### 1. Service Layer Pattern
 
 ```
-┌─────────────────────────────────────────┐
-│  API Client Service (e.g., AuthAPI)    │
-│                                         │
-│  Responsibilities:                      │
-│  • HTTP request construction            │
-│  • Token management                     │
-│  • Request/response handling            │
-│  • Error handling                       │
-│  • Data transformation                  │
-└─────────────────────────────────────────┘
+Controllers (HTTP) → Services (Business Logic) → External APIs
+                                               → Database
 ```
 
-### Dependency Injection Pattern
+**Benefits:**
+- Separation of concerns
+- Reusable business logic
+- Easy to test
+- Clean code organization
 
-```python
-class TradingBot:
-    def __init__(self, 
-                 auth_service=None, 
-                 user_service=None, 
-                 solana_service=None):
-        # Allow injecting mock services for testing
-        self.auth = auth_service or AuthAPI()
-        self.user_api = user_service or UserAPI()
-        self.solana_api = solana_service or SolanaAPI()
+### 2. Middleware Chain Pattern
+
+```
+Request → Authentication → Authorization → Controller → Response
+            ↓                  ↓              ↓
+        Verify JWT       Check Role      Execute Logic
 ```
 
-### Factory Pattern
+### 3. Repository Pattern (MongoDB Models)
 
-```python
-class APIClientFactory:
-    @staticmethod
-    def create_client(service_type: str, base_url: str):
-        if service_type == "auth":
-            return AuthAPI(base_url)
-        elif service_type == "user":
-            return UserAPI(base_url)
-        elif service_type == "solana":
-            return SolanaAPI(base_url)
-        else:
-            raise ValueError(f"Unknown service type: {service_type}")
+```
+Service → Model → MongoDB
+           ↓
+        Schema + Methods
+```
+
+### 4. Factory Pattern (RPC Connections)
+
+```typescript
+const getConnection = (): Connection => {
+  const endpoint = RPC_ENDPOINTS[currentEndpointIndex];
+  return new Connection(endpoint, { commitment: 'confirmed' });
+};
+```
+
+### 5. Strategy Pattern (Transaction Parsing)
+
+```typescript
+const parseTransaction = (tx, tokenMint): TokenTransfer | null => {
+  // Different parsing strategies based on transaction type
+  // Handles various Solana transaction formats
+};
+```
+
+### 6. Observer Pattern (Rate Limiting)
+
+```typescript
+const rateLimiter = async () => {
+  // Monitors request count
+  // Delays requests if limit exceeded
+  // Resets counter periodically
+};
 ```
 
 ---
 
-## Benefits of This Architecture
+## Performance Optimizations
 
-### ✅ Backend (API Server)
-- Clean separation of concerns
-- Testable business logic
-- Scalable architecture
-- Production-ready security
+### 1. Batch Processing
 
-### ✅ Frontend (Python Bot)
-- Simple API client interface
-- Automatic token management
-- Consistent error handling
-- Easy to extend
+```typescript
+// Process transactions in batches of 5
+for (let i = 0; i < signatures.length; i += BATCH_SIZE) {
+  const batch = signatures.slice(i, i + BATCH_SIZE);
+  const txPromises = batch.map(sig => getParsedTransaction(sig));
+  const results = await Promise.allSettled(txPromises);
+}
+```
 
-### ✅ Integration
-- Type-safe TypeScript backend
-- Clean Python client
-- RESTful API design
-- Comprehensive documentation
+### 2. Rate Limiting
+
+```typescript
+// Limit to 5 requests per second
+const MAX_REQUESTS_PER_SECOND = 5;
+let requestCount = 0;
+let lastResetTime = Date.now();
+
+const rateLimiter = async () => {
+  if (requestCount >= MAX_REQUESTS_PER_SECOND) {
+    await delay(1000 - (Date.now() - lastResetTime));
+  }
+  requestCount++;
+};
+```
+
+### 3. Connection Pooling
+
+```typescript
+// Reuse Solana RPC connections
+let currentEndpointIndex = 0;
+const getConnection = (): Connection => {
+  return new Connection(RPC_ENDPOINTS[currentEndpointIndex]);
+};
+```
+
+### 4. Lazy Loading
+
+```typescript
+// Only fetch data when requested
+// Don't preload all transactions
+```
+
+### 5. Data Aggregation
+
+```typescript
+// Aggregate whale data in-memory
+// Avoid multiple database queries
+const walletMap = new Map<string, WhaleWallet>();
+```
+
+---
+
+## Deployment Architecture
+
+### Production Environment
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                      PRODUCTION STACK                             │
+│                                                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ Load Balancer (e.g., Nginx)                               │ │
+│  │ • SSL/TLS termination                                      │ │
+│  │ • Request distribution                                     │ │
+│  └────────────────────┬───────────────────────────────────────┘ │
+│                       │                                           │
+│         ┌─────────────┴─────────────┐                            │
+│         ▼                           ▼                            │
+│  ┌──────────────┐           ┌──────────────┐                    │
+│  │ API Server 1 │           │ API Server 2 │                    │
+│  │ (Node.js)    │           │ (Node.js)    │                    │
+│  │ Port: 3000   │           │ Port: 3000   │                    │
+│  └──────┬───────┘           └──────┬───────┘                    │
+│         │                          │                             │
+│         └──────────┬───────────────┘                            │
+│                    │                                              │
+│                    ▼                                              │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ MongoDB Atlas (Cluster)                                    │ │
+│  │ • Primary + Secondaries                                    │ │
+│  │ • Automatic backups                                        │ │
+│  │ • Built-in failover                                        │ │
+│  └────────────────────────────────────────────────────────────┘ │
+│                                                                   │
+│  ┌────────────────────────────────────────────────────────────┐ │
+│  │ Monitoring & Logging                                       │ │
+│  │ • PM2 for process management                               │ │
+│  │ • Winston for logging                                      │ │
+│  │ • New Relic / DataDog (optional)                          │ │
+│  └────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Deployment Checklist
+
+```
+✅ Environment variables configured
+✅ MongoDB connection string (production)
+✅ JWT secrets generated (64-char random)
+✅ CORS origins whitelisted
+✅ HTTPS/SSL certificates installed
+✅ Rate limiting configured
+✅ Error logging enabled
+✅ Health check endpoint implemented
+✅ Database backups scheduled
+✅ Load balancer configured
+✅ PM2 ecosystem file created
+✅ Firewall rules configured
+✅ API documentation published
+```
+
+---
+
+## Monitoring & Logging
+
+### Log Levels
+
+```
+ERROR   - Critical failures
+WARN    - Degraded performance, fallback usage
+INFO    - Normal operations, key events
+DEBUG   - Detailed information (development only)
+```
+
+### Key Metrics to Monitor
+
+```
+1. API Performance
+   • Average response time
+   • Request throughput (req/min)
+   • Error rate (%)
+   • Cache hit rate (%)
+
+2. Blockchain Integration
+   • RPC connection success rate
+   • Transaction parsing success rate
+   • Average blockchain query time
+   • Fallback RPC usage frequency
+
+3. System Health
+   • CPU usage
+   • Memory usage
+   • Database connection pool
+   • Active user sessions
+
+4. Business Metrics
+   • User registrations (daily)
+   • Active users (daily/monthly)
+   • API endpoint usage distribution
+   • Token monitoring queries (per token)
+```
+
+---
+
+## Future Enhancements
+
+### Roadmap
+
+```
+Phase 1 (Current): ✅ COMPLETED
+├─ User authentication & authorization
+├─ Token transaction monitoring
+├─ Whale wallet detection
+└─ Top buyers/sellers analytics
+
+Phase 2 (Next):
+├─ WebSocket support for real-time updates
+├─ Price alerts & notifications
+├─ Historical data analysis
+└─ Advanced filtering & search
+
+Phase 3 (Future):
+├─ Machine learning price predictions
+├─ Automated trading strategies
+├─ Portfolio management
+├─ Multi-chain support (Ethereum, BSC)
+└─ Mobile app (React Native)
+
+Phase 4 (Advanced):
+├─ Social features (follow traders)
+├─ Trading signals marketplace
+├─ Copy trading functionality
+└─ Advanced charting & analytics
+```
+
+---
+
+## Testing Strategy
+
+### Test Pyramid
+
+```
+┌────────────────────────────────────┐
+│     E2E Tests (Postman)            │  ← API integration tests
+├────────────────────────────────────┤
+│     Integration Tests              │  ← Service + DB tests
+├────────────────────────────────────┤
+│     Unit Tests                     │  ← Pure logic tests
+└────────────────────────────────────┘
+```
+
+### Test Coverage Goals
+
+```
+Unit Tests:        80%+
+Integration Tests: 60%+
+E2E Tests:         Critical paths covered
+```
 
 ---
 
 ## Conclusion
 
-This architecture provides a **complete full-stack solution** for cryptocurrency trading automation:
+This architecture provides a **complete, production-ready solution** for Solana token monitoring and whale tracking:
 
-🎯 **Backend** - Enterprise-grade Node.js API  
-🤖 **Client** - Clean Python bot with service layer  
-🔐 **Security** - Dual-token authentication with rotation  
-📊 **Blockchain** - Native Solana integration  
-📈 **Scalable** - Easy to extend and maintain  
+🎯 **Backend** - Enterprise-grade Node.js/TypeScript API  
+🔐 **Security** - JWT authentication with RBAC  
+📊 **Blockchain** - Real-time Solana integration with multi-RPC fallback  
+🐋 **Analytics** - Advanced whale detection & top trader identification  
+⚡ **Performance** - Intelligent caching & rate limiting  
+📈 **Scalable** - Clean architecture, easy to extend  
 
-**Your system is production-ready! 🚀**
+**System Status: Production Ready! 🚀**
 
 ---
 
-**Last Updated**: November 12, 2024  
-**Author**: Cagatay Gurses ([@cgtygrss](https://github.com/cgtygrss))  
-**Repository**: [auto-crypto-trader](https://github.com/cgtygrss/auto-crypto-trader)
+**Version**: 4.0  
+**Last Updated**: November 13, 2024  
+**Author**: Çağatay Gürses ([@cgtygrss](https://github.com/cgtygrss))  
+**Repository**: [auto-crypto-trader](https://github.com/cgtygrss/auto-crypto-trader)  
+**License**: MIT

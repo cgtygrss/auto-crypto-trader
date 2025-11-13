@@ -1,6 +1,6 @@
 from services.auth import AuthAPI
 from services.token_monitor import TokenMonitorAPI
-import time
+from datetime import datetime
 
 def main():
     # Configuration
@@ -31,31 +31,39 @@ def main():
         
         # Get top buyers
         print("\n" + "="*100)
-        print("📈 TOP 10 BIGGEST BUYS")
+        print("📈 TOP 10 BIGGEST BUYS 💰")
         print("="*100)
         
         buyers_data = monitor.get_top_buyers(TOKEN_MINT, limit=10)
         for i, buyer in enumerate(buyers_data['data']['buyers'], 1):
-            print(f"\n#{i}")
-            print(f"   Wallet: {buyer['wallet'][:8]}...{buyer['wallet'][-8:]}")
-            print(f"   Amount: {buyer['tokenAmount']:,.2f} tokens")
-            print(f"   SOL: {buyer['solAmount']:.4f} SOL")
-            print(f"   Price: ${buyer['price']:.8f}")
-            print(f"   Time: {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(buyer['timestamp']/1000))}")
+            # Parse date string and reformat
+            date_obj = datetime.strptime(buyer['date'], '%d.%m.%Y %H:%M:%S')
+            formatted_date = date_obj.strftime('%Y-%m-%d %H:%M:%S')
+            
+            print(f"\n🏆 #{i}")
+            print(f"   👛 Wallet: {buyer['wallet'][:8]}...{buyer['wallet'][-8:]}")
+            print(f"   🪙 Amount: {buyer['tokenAmount']:,.2f} tokens")
+            print(f"   💎 SOL: {buyer['solAmount']:.4f} SOL")
+            print(f"   💵 Price: ${buyer['price']:.8f}")
+            print(f"   🕐 Time: {formatted_date}")
         
         # Get top sellers
         print("\n" + "="*100)
-        print("📉 TOP 10 BIGGEST SELLS")
+        print("📉 TOP 10 BIGGEST SELLS 🔴")
         print("="*100)
         
         sellers_data = monitor.get_top_sellers(TOKEN_MINT, limit=10)
         for i, seller in enumerate(sellers_data['data']['sellers'], 1):
-            print(f"\n#{i}")
-            print(f"   Wallet: {seller['wallet'][:8]}...{seller['wallet'][-8:]}")
-            print(f"   Amount: {seller['tokenAmount']:,.2f} tokens")
-            print(f"   SOL: {seller['solAmount']:.4f} SOL")
-            print(f"   Price: ${seller['price']:.8f}")
-            print(f"   Time: {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(seller['timestamp']/1000))}")
+            # Parse date string and reformat
+            date_obj = datetime.strptime(seller['date'], '%d.%m.%Y %H:%M:%S')
+            formatted_date = date_obj.strftime('%Y-%m-%d %H:%M:%S')
+            
+            print(f"\n⚠️  #{i}")
+            print(f"   👛 Wallet: {seller['wallet'][:8]}...{seller['wallet'][-8:]}")
+            print(f"   🪙 Amount: {seller['tokenAmount']:,.2f} tokens")
+            print(f"   💎 SOL: {seller['solAmount']:.4f} SOL")
+            print(f"   💵 Price: ${seller['price']:.8f}")
+            print(f"   🕐 Time: {formatted_date}")
         
     except Exception as e:
         print(f"❌ Error: {e}")

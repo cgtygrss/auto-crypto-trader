@@ -1,51 +1,21 @@
-import express from 'express';
+import { Router } from 'express';
 import { authenticate } from '../middlewares/authentication';
 import {
-  validateTokenTransactions,
-  validateWhaleWallets,
-  validateTopBuyers,
-  validateTopSellers
-} from '../middlewares/validationHandler';
-
-import { 
   getTokenTransactionsController,
   getWhaleWalletsController,
   getTopBuyersController,
   getTopSellersController
 } from '../controllers/tokenMonitorController';
 
-const router = express.Router();
+const router = Router();
 
-// Get token transactions
-router.get(
-  '/transactions/:tokenMint',
-  authenticate,
-  validateTokenTransactions,
-  getTokenTransactionsController
-);
+// All routes should use authentication
+router.use(authenticate);
 
-// Get whale wallets
-router.get(
-  '/whales/:tokenMint',
-  authenticate,
-  validateWhaleWallets,
-  getWhaleWalletsController
-);
-
-// Get top buyers
-router.get(
-  '/top-buyers/:tokenMint',
-  authenticate,
-  validateTopBuyers,
-  getTopBuyersController
-);
-
-// Get top sellers
-router.get(
-  '/top-sellers/:tokenMint',
-  authenticate,
-  validateTopSellers,
-  getTopSellersController
-);
+// Define all routes with :tokenMint parameter
+router.get('/transactions/:tokenMint', getTokenTransactionsController);
+router.get('/whales/:tokenMint', getWhaleWalletsController);
+router.get('/top-buyers/:tokenMint', getTopBuyersController);
+router.get('/top-sellers/:tokenMint', getTopSellersController);
 
 export default router;
