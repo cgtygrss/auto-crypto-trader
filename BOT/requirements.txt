@@ -1,0 +1,10 @@
+solana
+aiohttp
+requests
+python-dotenv
+beautifulsoup4
+textblob
+scikit-learn
+pandas
+numpy
+websockets

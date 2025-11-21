@@ -1,77 +1,115 @@
+import asyncio
+import logging
+import os
+from dotenv import load_dotenv
 from services.auth import AuthAPI
-from services.token_monitor import TokenMonitorAPI
-from datetime import datetime
+from services.trader_service import TraderServiceAPI
+from tracker.wallet_tracker import WalletTracker
+from signals.engine import SignalEngine
+from ml.news_scraper import NewsScraper
+from ml.sentiment import SentimentAnalyzer
 
-def main():
+# Configure logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+load_dotenv()
+
+async def main():
     # Configuration
-    BASE_URL = "http://localhost:3000"
+    BASE_URL = os.getenv("API_URL", "http://localhost:3000")
+    WS_URL = os.getenv("WS_URL", "wss://api.mainnet-beta.solana.com") # Or Helius WS
+    RPC_URL = os.getenv("RPC_URL", "https://api.mainnet-beta.solana.com")
+    
     EMAIL = "cgtygrss@gmail.com"
     PASSWORD = "cagatay479"
     
-    # Example: Bonk token on Solana
-    TOKEN_MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
-    
     # Initialize services
     auth = AuthAPI(base_url=BASE_URL)
-    monitor = TokenMonitorAPI(base_url=BASE_URL)
+    trader_service = TraderServiceAPI(base_url=BASE_URL)
+    tracker = WalletTracker(rpc_url=RPC_URL, ws_url=WS_URL)
+    signal_engine = SignalEngine()
+    news_scraper = NewsScraper()
+    sentiment_analyzer = SentimentAnalyzer()
     
     try:
-        # Login
-        print("🔐 Logging in...")
+        # 1. Login
+        logger.info("🔐 Logging in...")
         auth.login(EMAIL, PASSWORD)
-        monitor.set_token(auth.get_access_token())
-        print("✅ Logged in successfully\n")
+        token = auth.get_access_token()
+        trader_service.set_token(token)
+        logger.info("✅ Logged in successfully")
         
-        # Get whale wallets
-        print("🐋 Fetching whale wallets...")
-        whales_data = monitor.get_whale_wallets(TOKEN_MINT, min_amount=10000)
-        whales = whales_data['data']['whales']
+        # 2. Get Profitable Traders
+        logger.info("📋 Fetching profitable traders list...")
+        traders = trader_service.get_profitable_traders(limit=1000)
+        logger.info(f"✅ Found {len(traders)} traders to track.")
         
-        monitor.print_whale_summary(whales)
+        if not traders:
+            logger.warning("No traders found. Exiting.")
+            return
+
+        tracker.set_wallets(traders)
         
-        # Get top buyers
-        print("\n" + "="*100)
-        print("📈 TOP 10 BIGGEST BUYS 💰")
-        print("="*100)
-        
-        buyers_data = monitor.get_top_buyers(TOKEN_MINT, limit=10)
-        for i, buyer in enumerate(buyers_data['data']['buyers'], 1):
-            # Parse date string and reformat
-            date_obj = datetime.strptime(buyer['date'], '%d.%m.%Y %H:%M:%S')
-            formatted_date = date_obj.strftime('%Y-%m-%d %H:%M:%S')
+        # 3. Define Callback for Transactions
+        async def on_transaction(signature: str):
+            # In a real app, we would fetch the tx details here.
+            # For simulation/MVP, we'll create a mock tx_data or fetch it if possible.
+            # Since fetching every tx is heavy, let's assume we get parsed data or just log it.
             
-            print(f"\n🏆 #{i}")
-            print(f"   👛 Wallet: {buyer['wallet'][:8]}...{buyer['wallet'][-8:]}")
-            print(f"   🪙 Amount: {buyer['tokenAmount']:,.2f} tokens")
-            print(f"   💎 SOL: {buyer['solAmount']:.4f} SOL")
-            print(f"   💵 Price: ${buyer['price']:.8f}")
-            print(f"   🕐 Time: {formatted_date}")
-        
-        # Get top sellers
-        print("\n" + "="*100)
-        print("📉 TOP 10 BIGGEST SELLS 🔴")
-        print("="*100)
-        
-        sellers_data = monitor.get_top_sellers(TOKEN_MINT, limit=10)
-        for i, seller in enumerate(sellers_data['data']['sellers'], 1):
-            # Parse date string and reformat
-            date_obj = datetime.strptime(seller['date'], '%d.%m.%Y %H:%M:%S')
-            formatted_date = date_obj.strftime('%Y-%m-%d %H:%M:%S')
+            # TODO: Implement actual tx fetching. For now, we simulate a "Buy" for demonstration
+            # if we receive a signature (which means one of our tracked wallets did something).
             
-            print(f"\n⚠️  #{i}")
-            print(f"   👛 Wallet: {seller['wallet'][:8]}...{seller['wallet'][-8:]}")
-            print(f"   🪙 Amount: {seller['tokenAmount']:,.2f} tokens")
-            print(f"   💎 SOL: {seller['solAmount']:.4f} SOL")
-            print(f"   💵 Price: ${seller['price']:.8f}")
-            print(f"   🕐 Time: {formatted_date}")
+            logger.info(f"🔔 Transaction detected: {signature}")
+            
+            # MOCK DATA for Signal Engine
+            mock_tx = {
+                'signature': signature,
+                'type': 'BUY', # Assume BUY for testing
+                'tokenMint': 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', # BONK
+                'solAmount': 150.0, # Huge buy
+                'wallet': traders[0] if traders else 'unknown',
+                'timestamp': 0
+            }
+            
+            signal = signal_engine.process_transaction(mock_tx)
+            
+            if signal:
+                print(f"\n{signal['message']}")
+                
+                # 4. Check News Sentiment
+                logger.info("📰 Checking news sentiment...")
+                news = await news_scraper.fetch_latest_news(limit=3)
+                avg_sentiment = 0
+                for item in news:
+                    score = sentiment_analyzer.analyze(item['title'])
+                    avg_sentiment += score
+                    print(f"   - {item['title']} (Score: {score:.2f})")
+                
+                if news:
+                    avg_sentiment /= len(news)
+                
+                recommendation = sentiment_analyzer.get_recommendation(avg_sentiment)
+                print(f"🧠 ML Recommendation: {recommendation} (Avg Score: {avg_sentiment:.2f})")
+                
+                if recommendation == "POSITIVE" and signal['type'] in ['HUGE_BUY', 'CONSENSUS_BUY']:
+                    print("🚀 FINAL DECISION: BUY NOW!")
+                elif recommendation == "NEGATIVE" and signal['type'] == 'HUGE_SELL':
+                    print("qw FINAL DECISION: SELL NOW!")
+                else:
+                    print("⚠️ FINAL DECISION: HOLD / WATCH")
+
+        tracker.add_callback(on_transaction)
+        
+        # 5. Start Tracking
+        await tracker.start_tracking()
         
     except Exception as e:
-        print(f"❌ Error: {e}")
+        logger.error(f"❌ Error: {e}")
     
     finally:
-        # Logout
-        print("\n🔓 Logging out...")
-        auth.logout()
+        await tracker.stop()
+        # auth.logout()
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
