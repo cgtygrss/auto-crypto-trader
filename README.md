@@ -1,12 +1,8 @@
-<img src="docs/portfolio-cover.webp" alt="Concept illustration for Solana Toolkit" width="180" align="right" />
-
 # Solana Toolkit
 
 A TypeScript API and Python client for exploring Solana account data alongside authenticated user-management workflows.
 
 **TypeScript · Express · MongoDB · Python · Solana Kit**
-
-<br clear="all" />
 
 ## Capabilities
 
