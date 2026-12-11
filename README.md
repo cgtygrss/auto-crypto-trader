@@ -1,204 +1,61 @@
-# 🤖 Auto Crypto Trader
+<img src="docs/portfolio-cover.webp" alt="Concept illustration for Solana Toolkit" width="180" align="right" />
 
-<div align="center">
+# Solana Toolkit
 
-![Node.js](https://img.shields.io/badge/Node.js-18+-339933?style=for-the-badge&logo=node.js&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3.8+-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![MongoDB](https://img.shields.io/badge/MongoDB-8.19-47A248?style=for-the-badge&logo=mongodb&logoColor=white)
-![Solana](https://img.shields.io/badge/Solana-1.98-9945FF?style=for-the-badge&logo=solana&logoColor=white)
+A TypeScript API and Python client for exploring Solana account data alongside authenticated user-management workflows.
 
-**Full-stack cryptocurrency trading automation platform with enterprise REST API and intelligent Python trading bot**
+**TypeScript · Express · MongoDB · Python · Solana Kit**
 
-[Quick Start](#-quick-start) • [Documentation](#-documentation) • [Architecture](#-architecture)
+<br clear="all" />
 
-</div>
+## Capabilities
 
----
+- Solana account balances, account details and token account queries.
+- An Express API organized into routes, controllers, services and database models.
+- Authentication and user-management endpoints.
+- A Python client demonstrating authentication, user queries and blockchain operations.
+- MongoDB persistence and a configurable Solana RPC connection.
 
-## 🌟 Overview
+## Architecture
 
-Auto Crypto Trader is a **production-ready cryptocurrency trading automation system** consisting of two main components:
+`BOT/` contains the Python HTTP client. It communicates with the TypeScript service in `API/`, which reads account information from Solana RPC and stores application records in MongoDB.
 
-1. **REST API Backend** (`/API`) - Node.js/TypeScript server with MongoDB
-2. **Python Trading Bot** (`/BOT`) - Automated trading client
+## Local development
 
-### 🎯 Key Features
+Install Node.js, npm, Python and MongoDB.
 
-- 🔐 **Enterprise Security** - Dual-token JWT authentication with automatic rotation
-- 💰 **Solana Integration** - Native blockchain support for wallet operations
-- 🏗️ **Clean Architecture** - Layered design with service-oriented pattern
-- 🤖 **Intelligent Bot** - Python client with automatic token management
-- 📊 **Production Ready** - Error handling, rate limiting, graceful shutdown
-
----
-
-## 🚀 Quick Start
-
-### 1. Clone Repository
-
-```bash
-git clone https://github.com/cgtygrss/auto-crypto-trader.git
-cd auto-crypto-trader
-```
-
-### 2. Setup API Server
-
-```bash
-cd API
+```sh
+git clone https://github.com/cgtygrss/solana-toolkit.git
+cd solana-toolkit/API
 npm install
-cp .env.example .env
-# Edit .env with your configuration
-npm run dev
 ```
 
-Server runs at `http://localhost:3000` 🎉
+Create `API/.env` using your MongoDB connection and the authentication settings described in [API/README.md](API/README.md). The server reads `MONGO_URL`, defaults to port 8080 and uses Solana devnet unless configured otherwise. Set `PORT=3000` in the local API environment to match the bundled Python client example, or update its `BASE_URL` to your chosen port. The RPC endpoint can be overridden with `SOLANA_RPC_URL`.
 
-### 3. Setup Python Bot
-
-```bash
-cd ../BOT
-pip3 install requests
-python3 main.py
+```sh
+npm start
 ```
 
----
+The package uses Nodemon with ts-node for development. In another terminal, prepare a Python environment for the example client.
 
-## 📁 Project Structure
-
-```
-auto-crypto-trader/
-├── API/                           # Backend REST API
-│   ├── src/                       # TypeScript source code
-│   │   ├── controllers/          # HTTP handlers
-│   │   ├── services/             # Business logic
-│   │   ├── db/                   # Database models
-│   │   ├── routes/               # API endpoints
-│   │   └── middlewares/          # Auth, validation
-│   ├── README.md                 # API documentation
-│   └── ARCHITECTURE.md           # Architecture details
-│
-├── BOT/                          # Python Trading Bot
-│   ├── services/                 # API client services
-│   │   ├── auth.py              # Authentication
-│   │   ├── users.py             # User management
-│   │   └── solana.py            # Blockchain
-│   ├── main.py                  # Bot entry point
-│   └── README.md                # Bot documentation
-│
-└── README.md                     # This file
+```sh
+cd BOT
+# From a fresh terminal opened at the repository root.
+python3 -m venv .venv
+source .venv/bin/activate
+pip install requests
 ```
 
----
+Review the API base URL and example authentication and user operations in [BOT/main.py](BOT/main.py) and [BOT/README.md](BOT/README.md) before running `python main.py` against your local API.
 
-## 🏗️ Architecture
+## Repository guide
 
-```
-┌─────────────────────────────────────────┐
-│         Python Bot Client               │
-│  • Authentication                       │
-│  • User Management                      │
-│  • Blockchain Operations                │
-└──────────────┬──────────────────────────┘
-               │
-               │ REST API (HTTP/JSON)
-               │ JWT Authentication
-               ▼
-┌─────────────────────────────────────────┐
-│      Node.js/TypeScript API Server      │
-│  • Dual-Token Authentication            │
-│  • User Management                      │
-│  • Solana Integration                   │
-└──────────────┬──────────────────────────┘
-               │
-               ▼
-┌─────────────────────────────────────────┐
-│          Data Storage Layer             │
-│  • MongoDB (Users, Accounts)            │
-│  • Solana Blockchain (Wallets)          │
-└─────────────────────────────────────────┘
-```
-
----
-
-## 📚 Documentation
-
-Each component has its own detailed documentation:
-
-### 📖 Available Docs
-
-| Document | Description | Location |
-|----------|-------------|----------|
-| **API Documentation** | Complete REST API guide | [`API/README.md`](API/README.md) |
-| **Architecture Guide** | System design & patterns | [`API/ARCHITECTURE.md`](API/ARCHITECTURE.md) |
-| **Bot Documentation** | Python client guide | [`BOT/README.md`](BOT/README.md) |
-| **Postman Collection** | API testing collection | [`API/postman_collection.json`](API/postman_collection.json) |
-
-### 🔗 Quick Links
-
-- **Setup API Server** → See [`API/README.md`](API/README.md)
-- **Setup Python Bot** → See [`BOT/README.md`](BOT/README.md)
-- **Architecture Details** → See [`API/ARCHITECTURE.md`](API/ARCHITECTURE.md)
-
----
-
-## 🛠️ Tech Stack
-
-### Backend (API)
-- **Runtime**: Node.js 18+
-- **Language**: TypeScript 5.9
-- **Framework**: Express.js 4.21
-- **Database**: MongoDB 8.19
-- **Blockchain**: Solana Web3.js 1.98
-- **Auth**: JWT (Dual-Token)
-
-### Frontend (Bot)
-- **Language**: Python 3.8+
-- **HTTP Client**: Requests
-- **Architecture**: Service Layer Pattern
-
----
-
-## 🔐 Security Features
-
-✅ Dual-token JWT authentication  
-✅ Automatic token rotation  
-✅ Password hashing (Bcrypt)  
-✅ Role-based access control  
-✅ Rate limiting  
-✅ Input validation  
-✅ MongoDB injection protection  
-
----
-
-## 📄 License
-
-This project is licensed under the **MIT License**.
-
----
-
-## 👨‍💻 Author
-
-**Cagatay Gurses**  
-- GitHub: [@cgtygrss](https://github.com/cgtygrss)
-- Email: cgtygrss@gmail.com
-
----
-
-## 🙏 Acknowledgments
-
-- [Express.js](https://expressjs.com/) - Web framework
-- [TypeScript](https://www.typescriptlang.org/) - Type safety
-- [MongoDB](https://www.mongodb.com/) - Database
-- [Solana](https://solana.com/) - Blockchain
-- [Python](https://www.python.org/) - Bot client
-
----
-
-<div align="center">
-
-**⭐ Star this repository if you find it helpful!**
-
-Made with ❤️ by [Cagatay Gurses](https://github.com/cgtygrss)
-
-</div>
+| Path | Responsibility |
+| --- | --- |
+| [API/src/controllers/](API/src/controllers/) | HTTP handlers |
+| [API/src/services/](API/src/services/) | Authentication, users and Solana queries |
+| [API/src/db/](API/src/db/) | Application data models |
+| [BOT/services/](BOT/services/) | Python API clients |
+| [API/README.md](API/README.md) | API reference |
+| [BOT/README.md](BOT/README.md) | Python client reference |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System architecture |
